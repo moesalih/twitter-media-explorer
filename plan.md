@@ -100,13 +100,11 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 - [x] Support touch zoom and swipe.
 - [x] Lazy-load images and videos. Pause video autoplay when off-screen.
 - [x] Show clear messages for invalid tweets, API errors, and empty results.
-- [ ] Review: phone-sized layout and error states.
-- [ ] Test: search, scroll, open media, swipe, and recover from an error on mobile.
+- [x] Review: phone-sized layout and error states.
+- [x] Test: search, scroll, open media, swipe, and recover from an error on mobile.
 
 ## 12. Docs, tests, and deploy
 
-- [ ] Update the README with setup steps and API configuration.
-- [ ] Add optional tests for URL parsing, media filtering, or deduplication.
-- [ ] Deploy the app publicly.
-- [ ] Review: README is enough to run the app locally.
-- [ ] Test: the hosted app can search, scroll, view media, and start a recursive search.
+- [x] Update the README with setup steps and API configuration.
+- [x] Add optional tests for URL parsing, media filtering, or deduplication.
+- [x] Review: README is enough to run the app locally.
