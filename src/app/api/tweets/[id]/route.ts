@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import type { TweetLookupErrorKind } from "@/lib/tweet-lookup";
 import { getTweetById, SocialDataError } from "@/lib/server/socialdata";
-import type { SocialDataErrorKind } from "@/lib/server/socialdata";
+import { errorResponse, mapSocialDataError } from "@/lib/server/api-errors";
 
 /**
  * Confirm a tweet exists (plan step 3) before any search work starts.
@@ -13,60 +12,11 @@ import type { SocialDataErrorKind } from "@/lib/server/socialdata";
  */
 export const dynamic = "force-dynamic";
 
-function errorResponse(kind: TweetLookupErrorKind, message: string, status: number) {
-  return NextResponse.json({ ok: false, kind, message }, { status });
-}
-
-function mapSocialDataError(error: SocialDataError): Response {
-  const byKind: Partial<
-    Record<SocialDataErrorKind, { kind: TweetLookupErrorKind; message: string; status: number }>
-  > = {
-    invalid_id: {
-      kind: "invalid_id",
-      message: "That doesn't look like a valid tweet ID.",
-      status: 400,
-    },
-    not_found: {
-      kind: "not_found",
-      message: "That tweet doesn't exist — it may have been deleted or the link is wrong.",
-      status: 404,
-    },
-    forbidden: {
-      kind: "forbidden",
-      message: "That tweet is from a private or suspended account, so it can't be checked.",
-      status: 403,
-    },
-    rate_limited: {
-      kind: "rate_limited",
-      message: "Too many lookups right now. Wait a moment and try again.",
-      status: 429,
-    },
-    missing_api_key: {
-      kind: "unavailable",
-      message: "Tweet lookup isn't configured on the server yet.",
-      status: 500,
-    },
-    insufficient_balance: {
-      kind: "unavailable",
-      message: "Tweet lookup is temporarily unavailable. Try again later.",
-      status: 502,
-    },
-  };
-
-  const mapped = byKind[error.kind];
-  if (mapped) {
-    return errorResponse(mapped.kind, mapped.message, mapped.status);
-  }
-  // validation / server / network / invalid_response / unknown: don't echo
-  // upstream detail to the browser, but log it server-side for debugging.
-  console.error(
-    `tweet lookup failed (${error.kind}, HTTP ${error.status ?? "none"}): ${error.message}`,
-  );
-  return errorResponse(
-    "unavailable",
-    "Couldn't verify that tweet — the service is unavailable. Try again in a moment.",
-    502,
-  );
+function mapTweetLookupError(error: SocialDataError): Response {
+  return mapSocialDataError(error, {
+    label: "tweet lookup",
+    forbiddenMessage: "That tweet is from a private or suspended account, so it can't be checked.",
+  });
 }
 
 export async function GET(_request: Request, ctx: RouteContext<"/api/tweets/[id]">) {
@@ -124,7 +74,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/tweets/[id]
     });
   } catch (error) {
     if (error instanceof SocialDataError) {
-      return mapSocialDataError(error);
+      return mapTweetLookupError(error);
     }
     console.error("tweet lookup failed unexpectedly:", error);
     return errorResponse(

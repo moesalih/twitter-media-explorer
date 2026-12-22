@@ -6,14 +6,15 @@ import { CircleAlert, ExternalLink, Heart, Loader2, Repeat2, Search } from "luci
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RetweeterList } from "@/components/retweeter-list";
 import { parseTweetUrl } from "@/lib/tweet-url";
 import { fetchTweetById, TweetLookupError } from "@/lib/tweet-lookup";
 import type { TweetSummary } from "@/lib/tweet-lookup";
 
 /**
- * Home-page tweet search (plan steps 2–3): paste an x.com/twitter.com post
- * URL, validate it, then confirm the tweet exists via /api/tweets/[id]
- * before any discovery work (step 4) starts.
+ * Home-page tweet search (plan steps 2–4): paste an x.com/twitter.com post
+ * URL, validate it, confirm the tweet exists via /api/tweets/[id], then load
+ * its stored retweeter list via /api/tweets/[id]/retweeters.
  */
 export function TweetSearch() {
   const [url, setUrl] = useState("");
@@ -110,7 +111,10 @@ export function TweetSearch() {
       )}
 
       {!isChecking && tweetQuery.data && submittedId === tweetQuery.data.id_str && (
-        <ConfirmedTweet tweet={tweetQuery.data} />
+        <>
+          <ConfirmedTweet tweet={tweetQuery.data} />
+          <RetweeterList tweetId={tweetQuery.data.id_str} />
+        </>
       )}
     </div>
   );

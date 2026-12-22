@@ -36,11 +36,11 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 4. Retweet discovery
 
-- [ ] Fetch users who retweeted the target tweet.
-- [ ] Store that list temporarily on the backend for sampling. Use a Cloudflare KV binding if persistent storage is needed.
-- [ ] Handle tweets with no retweeters.
-- [ ] Review: pagination and cache of the retweeter list.
-- [ ] Test: a tweet with retweets returns a stored list; a tweet with none shows an empty state.
+- [x] Fetch users who retweeted the target tweet.
+- [x] Store that list temporarily on the backend for sampling. Use a Cloudflare KV binding if persistent storage is needed.
+- [x] Handle tweets with no retweeters.
+- [x] Review: pagination and cache of the retweeter list.
+- [x] Test: a tweet with retweets returns a stored list; a tweet with none shows an empty state.
 
 ## 5. Profile sampling and media retrieval
 

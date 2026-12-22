@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TweetLookupError } from "@/lib/tweet-lookup";
+import { RetweeterDiscoveryError } from "@/lib/retweeters";
 
 /**
  * Client-side data loading for the whole app (plan.md: "All data loading on
@@ -21,7 +22,7 @@ export function Providers({ children }: { children: ReactNode }) {
             // (network, 5xx, rate limit) get one retry.
             retry: (failureCount, error) => {
               if (failureCount >= 1) return false;
-              if (error instanceof TweetLookupError) {
+              if (error instanceof TweetLookupError || error instanceof RetweeterDiscoveryError) {
                 return error.kind === "rate_limited" || error.kind === "unavailable";
               }
               return false;

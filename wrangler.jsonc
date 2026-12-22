@@ -12,6 +12,13 @@
     "binding": "ASSETS",
     "directory": ".open-next/assets",
   },
+  "kv_namespaces": [
+    {
+      "binding": "RETWEETERS_KV",
+      "id": "1fbba5702876492db850a2804b7253e9",
+      "remote": true,
+    },
+  ],
   "observability": {
     "enabled": true,
   },
