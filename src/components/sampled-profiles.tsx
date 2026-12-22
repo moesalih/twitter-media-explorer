@@ -38,6 +38,10 @@ import { useProfileFeed } from "@/lib/use-profile-feed";
  * retried by the user, not hammered. A "Load more" button mirrors the
  * trigger for keyboard/screen-reader users and browsers without
  * IntersectionObserver.
+ *
+ * Media already shown during this search is filtered out by
+ * `useProfileFeed` (step 10, localStorage seen-media store); a profile
+ * left with no new media counts as skipped ("already shown").
  */
 export function SampledProfiles({
   tweetId,
@@ -201,7 +205,7 @@ export function SampledProfiles({
           You&apos;ve reached the end — every eligible retweeter has been sampled (
           {data.profiles.length} shown
           {data.skipped.length > 0
-            ? `, ${data.skipped.length} skipped — private, deleted, or no media`
+            ? `, ${data.skipped.length} skipped — private, deleted, no media, or already shown`
             : ""}
           ).
         </p>
@@ -210,7 +214,7 @@ export function SampledProfiles({
       {data.skipped.length > 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
           Skipped {data.skipped.length} {data.skipped.length === 1 ? "candidate" : "candidates"}{" "}
-          (private, deleted, or no media) while sampling.{" "}
+          (private, deleted, no media, or already shown this search) while sampling.{" "}
           <span className="text-xs">
             {data.skipped.map((entry) => `@${entry.user.screen_name}`).join(", ")}
           </span>

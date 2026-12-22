@@ -11,6 +11,7 @@ import {
   ProfileSamplingError,
   type ProfileMediaItem,
 } from "@/lib/profile-media";
+import { rememberSeenMediaIds } from "@/lib/seen-media";
 import type { RetweeterSummary } from "@/lib/retweeters";
 
 /**
@@ -32,6 +33,13 @@ import type { RetweeterSummary } from "@/lib/retweeters";
  * The overlay's header and scrollable body are constrained to the
  * same width as the main page (`max-w-2xl` with `px-4 sm:px-6`, see
  * src/app/page.tsx), centered on wide screens.
+ *
+ * Shown-media deduplication (step 10) deliberately does not filter
+ * this timeline: "View More" is explicit navigation to this profile's
+ * *full* timeline (step 8), including items already on its feed card.
+ * Items displayed here are instead recorded in the shared seen-media
+ * store, so the feed won't repeat them under other profiles later in
+ * the same search. Within the timeline, pages are deduped as before.
  */
 
 const MAX_EMPTY_PAGES = 3;
@@ -104,6 +112,9 @@ export function ProfileTimeline({
 
     if (collected.length > 0) {
       setItems((prev) => [...prev, ...collected]);
+      // Step 10: record timeline-displayed media in the shared store so
+      // the feed doesn't repeat it under another profile in this search.
+      rememberSeenMediaIds(collected.map((item) => item.id_str));
     }
     if (skippedProfile) setSkipped(true);
     setHasMore(!exhausted && !skippedProfile);

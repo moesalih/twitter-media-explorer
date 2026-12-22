@@ -87,11 +87,11 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 10. Deduplication
 
-- [ ] Store displayed media IDs in `localStorage`.
-- [ ] Skip media that was already shown.
-- [ ] Reset the cache when a new search starts.
-- [ ] Review: storage keys and reset behavior.
-- [ ] Test: the same media does not reappear during a search, and a new search can show it again.
+- [x] Store displayed media IDs in `localStorage`.
+- [x] Skip media that was already shown.
+- [x] Reset the cache when a new search starts.
+- [x] Review: storage keys and reset behavior.
+- [x] Test: the same media does not reappear during a search, and a new search can show it again.
 
 ## 11. Mobile, performance, and errors
 

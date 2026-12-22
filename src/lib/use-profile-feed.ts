@@ -6,6 +6,12 @@ import {
   type SampledProfile,
   type SkippedProfile,
 } from "@/lib/profile-media";
+import {
+  filterUnseenMedia,
+  loadSeenMediaIds,
+  mergeSeenMediaIds,
+  saveSeenMediaIds,
+} from "@/lib/seen-media";
 
 /**
  * Feed state for sampled profiles (plan steps 5–7): loads one batch at a
@@ -18,6 +24,17 @@ import {
  * deleted, media-less, or failing are recorded as skipped and the pool
  * moves on. `loadMore()` (step 7) excludes every user already shown or
  * skipped, so cards never duplicate.
+ *
+ * Media deduplication (step 10): media IDs of cards actually displayed
+ * are kept in localStorage (see seen-media.ts) and filtered out of later
+ * profiles, so the same photo/video never reappears during a search —
+ * e.g. when several retweeters posted the same original tweet. A
+ * profile whose media was all already shown is skipped as `no_media`
+ * and doesn't count toward the batch target. TweetSearch clears the
+ * store when a new search starts, so a new search can show it again.
+ * IDs are only marked seen for cards that make the batch: overshoot
+ * profiles (racing workers past the target) stay unmarked so the next
+ * batch can still show them.
  */
 
 export type ProfileFeedStatus = "loading" | "ready" | "error";
@@ -58,6 +75,11 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
 
   // Users already shown or skipped — excluded from later batches (step 7).
   const seenIds = useRef<Set<string>>(new Set());
+  // Media IDs already displayed in this search (step 10), mirrored to
+  // localStorage. Re-unioned with the stored set at the start of every
+  // batch, so media recorded outside the feed (the View More timeline)
+  // is honoured too.
+  const seenMediaIds = useRef<Set<string>>(new Set());
   // Latest-load-wins token: stale responses (e.g. the aborted first load
   // under StrictMode's double effect) are ignored instead of guarded
   // against, so a remount can never deadlock on an in-flight flag.
@@ -70,6 +92,10 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
       const isCurrent = () => generation.current === myGeneration && !signal?.aborted;
 
       try {
+        // Pick up media IDs recorded since the last batch (step 10) —
+        // e.g. by the View More timeline — before filtering this batch.
+        mergeSeenMediaIds(seenMediaIds.current, loadSeenMediaIds());
+
         const draw = await fetchSampleCandidates(
           tweetId,
           { count: CANDIDATES_PER_BATCH, exclude: [...seenIds.current] },
@@ -95,13 +121,30 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
               const result = await fetchProfileMediaForUser(candidate, signal);
               if (!isCurrent()) return;
               if (result.status === "ok" && result.media.length > 0) {
+                // Step 10: drop media already shown during this search.
+                // Filtering + marking happens synchronously (no await in
+                // between), so racing workers can't both pass the same
+                // item through.
+                const freshMedia = filterUnseenMedia(result.media, seenMediaIds.current);
+                if (freshMedia.length === 0) {
+                  seenIds.current.add(candidate.id_str);
+                  setSkipped((prev) =>
+                    prev.some((s) => s.user.id_str === candidate.id_str)
+                      ? prev
+                      : [...prev, { user: candidate, reason: "no_media" as const }],
+                  );
+                  continue;
+                }
                 successes++;
                 // Workers racing past the target overshoot by design; only
                 // the first TARGET successes become cards. Overshoot stays
-                // out of seenIds so the next batch can show it (it's
-                // already cached server-side, so that fetch is cheap).
+                // out of seenIds — and out of the seen-media store — so
+                // the next batch can show it (it's already cached
+                // server-side, so that fetch is cheap).
                 if (successes > TARGET_BATCH_SIZE) continue;
                 seenIds.current.add(candidate.id_str);
+                for (const item of freshMedia) seenMediaIds.current.add(item.id_str);
+                saveSeenMediaIds(seenMediaIds.current);
                 setProfiles((prev) =>
                   prev.some((p) => p.user.id_str === candidate.id_str)
                     ? prev
@@ -109,7 +152,7 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
                         ...prev,
                         {
                           user: candidate,
-                          media: result.media,
+                          media: freshMedia,
                           source: result.source,
                           fetchedAt: result.fetchedAt,
                         },

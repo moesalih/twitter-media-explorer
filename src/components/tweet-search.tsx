@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { RetweeterList } from "@/components/retweeter-list";
+import { resetSeenMediaIds } from "@/lib/seen-media";
 import { parseTweetUrl } from "@/lib/tweet-url";
 import { mediaProxyUrl, type RecursiveSearchTarget } from "@/lib/profile-media";
 import { fetchTweetById, TweetLookupError } from "@/lib/tweet-lookup";
@@ -25,6 +26,12 @@ import type { TweetSummary } from "@/lib/tweet-lookup";
  * "latest post" fetch, the full TweetSummary is already in hand and seeds
  * the ["tweet", id] query cache so the "Tweet found" card renders while
  * the lookup revalidates in the background.
+ *
+ * `startSearch` is also where the shown-media store is reset (step 10):
+ * every new search — form submit or recursive — clears the localStorage
+ * seen-media set, so media hidden as "already shown" in the previous
+ * search can appear again. An invalid URL never reaches `startSearch`,
+ * so a typo doesn't wipe the current search's dedup state.
  */
 export function TweetSearch() {
   const [url, setUrl] = useState("");
@@ -46,6 +53,8 @@ export function TweetSearch() {
   const startSearch = useCallback(
     (target: RecursiveSearchTarget, options?: { scrollToTop?: boolean }) => {
       setInputError(null);
+      // Step 10: a new search starts with a clean shown-media store.
+      resetSeenMediaIds();
       setSearchEpoch((epoch) => epoch + 1);
       if (target.tweet) {
         queryClient.setQueryData<TweetSummary>(["tweet", target.tweet.id_str], target.tweet);
@@ -183,7 +192,7 @@ function ConfirmedTweet({ tweet }: { tweet: TweetSummary }) {
     <section aria-live="polite" className="mt-6">
       <p className="mb-2 text-sm font-medium text-muted-foreground">Tweet found</p>
       <Card>
-        <CardContent className="flex gap-3 pt-4">
+        <CardContent className="flex gap-3">
           {/* Plain <img>: avatars come from pbs.twimg.com, which isn't a
               configured Next.js remote image host. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}

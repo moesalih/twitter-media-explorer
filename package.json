@@ -12,7 +12,8 @@
     "fmt:check": "oxfmt --check",
     "lint": "next lint",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test src/lib/seen-media.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
