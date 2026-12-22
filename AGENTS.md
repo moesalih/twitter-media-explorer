@@ -1,0 +1,4 @@
+- To create a new app from this template, follow `.agents/skills/create-app/SKILL.md`.
+- Use pnpm for package management.
+- shadcn add component: `pnpm dlx shadcn@latest add button`.
+- After making code changes, run `pnpm fmt`.
