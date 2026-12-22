@@ -3,8 +3,8 @@ import { getTweetById, SocialDataError } from "@/lib/server/socialdata";
 
 /**
  * Step-1 smoke test (plan.md): fetch one known tweet by ID via the
- * server-only SocialData client. Local/development only — returns 404 in
- * production so this debugging endpoint never ships.
+ * server-only SocialData client. Temporary — replaced by the real tweet
+ * lookup route in step 3.
  *
  * Usage: GET /api/socialdata/test-tweet?id=1729591119699124560
  * (defaults to that tweet — the ID used in the SocialData docs examples)
@@ -14,10 +14,6 @@ export const dynamic = "force-dynamic";
 const DEFAULT_TWEET_ID = "1729591119699124560";
 
 export async function GET(request: Request) {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
   const id = new URL(request.url).searchParams.get("id") ?? DEFAULT_TWEET_ID;
 
   try {
