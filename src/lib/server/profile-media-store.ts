@@ -50,7 +50,7 @@ function storageKey(userId: string): string {
 // ---------------------------------------------------------------------------
 
 interface MemoryEntry {
-  entry: StoredProfileMedia;
+  entry: StoredProfileMedia | StoredProfileTimelinePage;
   expiresAt: number;
 }
 
@@ -63,10 +63,10 @@ function memoryGet(key: string): StoredProfileMedia | null {
     memoryStore.delete(key);
     return null;
   }
-  return entry.entry;
+  return entry.entry as StoredProfileMedia;
 }
 
-function memorySet(key: string, entry: StoredProfileMedia): void {
+function memorySet(key: string, entry: StoredProfileMedia | StoredProfileTimelinePage): void {
   memoryStore.set(key, { entry, expiresAt: Date.now() + PROFILE_MEDIA_TTL_SECONDS * 1000 });
 }
 
@@ -169,6 +169,127 @@ export async function getStoredProfileMedia(userId: string): Promise<StoredProfi
   } catch {
     console.error(`profile media store: ignoring non-JSON entry for user ${userId}`);
     return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full media timeline pages (plan step 8, "View More")
+// ---------------------------------------------------------------------------
+
+export interface StoredProfileTimelinePage {
+  userId: string;
+  /** Cursor this page was fetched with (null = first page). */
+  cursor: string | null;
+  fetchedAt: string;
+  status: "ok" | "skipped";
+  reason?: SkippedProfileReason;
+  user: RetweeterSummary;
+  media: ProfileMediaItem[];
+  nextCursor: string | null;
+}
+
+const TIMELINE_STORE_VERSION = 1;
+
+/** Short digest of a cursor so timeline page keys stay bounded/safe for KV. */
+function cursorDigest(cursor: string | null): string {
+  const value = cursor ?? "";
+  // FNV-1a (32-bit) — a cache-key digest, not a security hash.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${value.length}:${(hash >>> 0).toString(16)}`;
+}
+
+function timelineStorageKey(userId: string, cursor: string | null): string {
+  return `profile-timeline:v${TIMELINE_STORE_VERSION}:${userId}:${cursorDigest(cursor)}`;
+}
+
+function isStoredTimelinePage(
+  value: unknown,
+  userId: string,
+  cursor: string | null,
+): value is StoredProfileTimelinePage {
+  if (value === null || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.userId === userId &&
+    candidate.cursor === cursor &&
+    typeof candidate.fetchedAt === "string" &&
+    (candidate.status === "ok" || candidate.status === "skipped") &&
+    (candidate.reason === undefined ||
+      candidate.reason === "private" ||
+      candidate.reason === "not_found" ||
+      candidate.reason === "no_media" ||
+      candidate.reason === "error") &&
+    isRetweeterSummary(candidate.user) &&
+    candidate.user.id_str === userId &&
+    Array.isArray(candidate.media) &&
+    candidate.media.every(isProfileMediaItem) &&
+    (candidate.nextCursor === null || typeof candidate.nextCursor === "string")
+  );
+}
+
+/** The cached timeline page for (user, cursor), or null on a miss/corrupt entry. */
+export async function getStoredProfileTimelinePage(
+  userId: string,
+  cursor: string | null,
+): Promise<StoredProfileTimelinePage | null> {
+  const key = timelineStorageKey(userId, cursor);
+  const kv = await getKv();
+
+  if (!kv) {
+    const entry: unknown = memoryGet(key);
+    return entry && isStoredTimelinePage(entry, userId, cursor) ? entry : null;
+  }
+
+  let raw: string | null;
+  try {
+    raw = await kv.get(key);
+  } catch (error) {
+    console.error(
+      `profile timeline store: KV read failed for ${userId}, using memory fallback:`,
+      error,
+    );
+    const entry: unknown = memoryGet(key);
+    return entry && isStoredTimelinePage(entry, userId, cursor) ? entry : null;
+  }
+  if (raw === null) return null;
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isStoredTimelinePage(parsed, userId, cursor)) {
+      return parsed;
+    }
+    console.error(`profile timeline store: ignoring corrupt entry for user ${userId}`);
+    return null;
+  } catch {
+    console.error(`profile timeline store: ignoring non-JSON entry for user ${userId}`);
+    return null;
+  }
+}
+
+/** Persist one timeline page (including skipped results). */
+export async function storeProfileTimelinePage(entry: StoredProfileTimelinePage): Promise<void> {
+  const key = timelineStorageKey(entry.userId, entry.cursor);
+  const kv = await getKv();
+
+  if (!kv) {
+    memorySet(key, entry);
+    return;
+  }
+
+  try {
+    await kv.put(key, JSON.stringify(entry), {
+      expirationTtl: PROFILE_MEDIA_TTL_SECONDS,
+    });
+  } catch (error) {
+    console.error(
+      `profile timeline store: KV write failed for ${entry.userId}, using memory fallback:`,
+      error,
+    );
+    memorySet(key, entry);
   }
 }
 

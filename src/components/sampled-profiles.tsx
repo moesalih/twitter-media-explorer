@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BadgeCheck, CircleAlert, Images, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { mediaProxyUrl, type ProfileMediaItem, type SampledProfile } from "@/lib/profile-media";
+import { MediaThumbnail } from "@/components/media-thumbnail";
+import { MediaViewer } from "@/components/media-viewer";
+import { ProfileTimeline } from "@/components/profile-timeline";
+import type { SampledProfile } from "@/lib/profile-media";
 import { useProfileFeed } from "@/lib/use-profile-feed";
 
 /**
@@ -12,7 +15,9 @@ import { useProfileFeed } from "@/lib/use-profile-feed";
  * returned by POST /api/tweets/[id]/sample, each rendered as a card with
  * avatar, name/handle, follower/following/tweet counts, and a 3×3 media
  * grid (up to 9 items; videos autoplay muted, photos static). Clicking a
- * media item opens a viewer in step 8.
+ * media item opens the full-screen viewer and "View More" opens the
+ * profile's full media timeline (step 8; see media-viewer.tsx and
+ * profile-timeline.tsx).
  *
  * Infinite scroll (step 7): a sentinel at the bottom of the feed is
  * watched with IntersectionObserver (800px root margin, so the next batch
@@ -207,123 +212,116 @@ function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
   const { user, media } = profile;
   const profileUrl = `https://x.com/${user.screen_name}`;
   const externalProps = { target: "_blank", rel: "noopener noreferrer" } as const;
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
 
   return (
-    <Card>
-      <CardContent>
-        <div className="flex items-center gap-3">
-          <a
-            href={profileUrl}
-            {...externalProps}
-            aria-label={`View ${user.name} (@${user.screen_name}) on X`}
-            className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {/* Plain <img>: avatars come from pbs.twimg.com, which isn't a
-                configured Next.js remote image host. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={user.profile_image_url_https}
-              alt=""
-              width={48}
-              height={48}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="size-12 rounded-full object-cover"
-            />
-          </a>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <a
-                href={profileUrl}
-                {...externalProps}
-                className="truncate font-semibold hover:underline"
-              >
-                {user.name}
-              </a>
-              {user.verified && (
-                <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
-              )}
-            </div>
+    <>
+      <Card>
+        <CardContent>
+          <div className="flex items-center gap-3">
             <a
               href={profileUrl}
               {...externalProps}
-              className="block truncate text-sm text-muted-foreground hover:underline"
+              aria-label={`View ${user.name} (@${user.screen_name}) on X`}
+              className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              @{user.screen_name}
+              {/* Plain <img>: avatars come from pbs.twimg.com, which isn't a
+                configured Next.js remote image host. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={user.profile_image_url_https}
+                alt=""
+                width={48}
+                height={48}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="size-12 rounded-full object-cover"
+              />
             </a>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={profileUrl}
+                  {...externalProps}
+                  className="truncate font-semibold hover:underline"
+                >
+                  {user.name}
+                </a>
+                {user.verified && (
+                  <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
+                )}
+              </div>
+              <a
+                href={profileUrl}
+                {...externalProps}
+                className="block truncate text-sm text-muted-foreground hover:underline"
+              >
+                @{user.screen_name}
+              </a>
+            </div>
           </div>
-        </div>
 
-        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>
-            <span className="font-semibold text-foreground">
-              {formatCount(user.followers_count)}
-            </span>{" "}
-            followers
-          </span>
-          <span>
-            <span className="font-semibold text-foreground">{formatCount(user.friends_count)}</span>{" "}
-            following
-          </span>
-          <span>
-            <span className="font-semibold text-foreground">
-              {formatCount(user.statuses_count)}
-            </span>{" "}
-            tweets
-          </span>
-        </p>
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              <span className="font-semibold text-foreground">
+                {formatCount(user.followers_count)}
+              </span>{" "}
+              followers
+            </span>
+            <span>
+              <span className="font-semibold text-foreground">
+                {formatCount(user.friends_count)}
+              </span>{" "}
+              following
+            </span>
+            <span>
+              <span className="font-semibold text-foreground">
+                {formatCount(user.statuses_count)}
+              </span>{" "}
+              tweets
+            </span>
+          </p>
 
-        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
-          {media.slice(0, 9).map((item) => (
-            <MediaCell key={item.id_str} item={item} />
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+            {media.slice(0, 9).map((item) => (
+              <MediaThumbnail
+                key={item.id_str}
+                item={item}
+                ownerScreenName={user.screen_name}
+                onSelect={(selected) => {
+                  const index = media.findIndex((entry) => entry.id_str === selected.id_str);
+                  if (index >= 0) setViewerIndex(index);
+                }}
+              />
+            ))}
+          </div>
 
-function MediaCell({ item }: { item: ProfileMediaItem }) {
-  // The muted bg is the cell's loading skeleton (photos load lazily; video
-  // posters cover theirs). Step 8 turns cells into viewer triggers.
-  const cellClassName = "aspect-square w-full overflow-hidden rounded-lg bg-muted outline-none";
+          <div className="mt-3 flex justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTimelineOpen(true)}
+              aria-label={`View more media from @${user.screen_name}`}
+            >
+              View More
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
-  if (item.type === "photo") {
-    return (
-      <div className={cellClassName}>
-        {/* Plain <img>: media hosts (pbs.twimg.com) aren't configured
-            Next.js remote image hosts. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={item.media_url_https}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
+      {viewerIndex !== null && media[viewerIndex] && (
+        <MediaViewer
+          items={media}
+          index={viewerIndex}
+          user={user}
+          onClose={() => setViewerIndex(null)}
+          onIndexChange={setViewerIndex}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className={cellClassName}>
-      <video
-        src={mediaProxyUrl(item.url)}
-        poster={item.media_url_https}
-        autoPlay
-        // React doesn't always apply the muted attribute to the property
-        // autoplay checks; set it explicitly so playback is never blocked.
-        ref={(element) => {
-          if (element) element.muted = true;
-        }}
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        aria-label={item.full_text ? `Video: ${item.full_text}` : "Video"}
-        className="h-full w-full bg-black object-cover"
-      />
-    </div>
+      )}
+      {timelineOpen && <ProfileTimeline user={user} onClose={() => setTimelineOpen(false)} />}
+    </>
   );
 }
 

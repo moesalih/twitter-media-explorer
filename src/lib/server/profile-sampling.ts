@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ProfileMediaItem } from "@/lib/profile-media";
+import type { ProfileMediaItem, SkippedProfileReason } from "@/lib/profile-media";
 import type { RetweeterSummary } from "@/lib/retweeters";
 import type { StoredProfileMedia } from "@/lib/server/profile-media-store";
 import {
@@ -53,13 +53,27 @@ function isVideoLike(type: string): boolean {
   return type === "video" || type === "animated_gif";
 }
 
+export interface ExtractMediaOptions {
+  /** Max items returned. Defaults to MAX_MEDIA_PER_PROFILE. */
+  limit?: number;
+  /**
+   * Partition videos ahead of photos (the sampled-feed order, step 5).
+   * The full media timeline (step 8) passes false to keep recency order.
+   */
+  preferVideos?: boolean;
+}
+
 /**
  * Flatten the media attached to a list of tweets into profile media items:
  * best MP4 variant for videos/GIFs (as in the tweet-lookup route), deduped
- * by media ID, videos (and GIFs) first, capped at MAX_MEDIA_PER_PROFILE.
- * Order within each group is the tweets' recency order.
+ * by media ID, videos (and GIFs) first unless `preferVideos` is false,
+ * capped at `limit` (default MAX_MEDIA_PER_PROFILE). Order within each
+ * group is the tweets' recency order.
  */
-export function extractMediaItems(tweets: SocialDataTweet[]): ProfileMediaItem[] {
+export function extractMediaItems(
+  tweets: SocialDataTweet[],
+  options: ExtractMediaOptions = {},
+): ProfileMediaItem[] {
   const items: ProfileMediaItem[] = [];
   const seenMediaIds = new Set<string>();
 
@@ -100,10 +114,14 @@ export function extractMediaItems(tweets: SocialDataTweet[]): ProfileMediaItem[]
     }
   }
 
+  const limit = options.limit ?? MAX_MEDIA_PER_PROFILE;
+  if (options.preferVideos === false) {
+    return items.slice(0, limit);
+  }
   // Prefer videos: stable partition keeps recency order within each group.
   const videos = items.filter((item) => isVideoLike(item.type));
   const photos = items.filter((item) => !isVideoLike(item.type));
-  return [...videos, ...photos].slice(0, MAX_MEDIA_PER_PROFILE);
+  return [...videos, ...photos].slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -181,4 +199,67 @@ export async function fetchProfileMedia(
     return { ...base, status: "empty", reason: "no_media", media: [] };
   }
   return { ...base, status: "ok", media };
+}
+
+// ---------------------------------------------------------------------------
+// Full media timeline (plan step 8, "View More")
+// ---------------------------------------------------------------------------
+
+/** One page of a profile's full media timeline (the cache-entry shape). */
+export interface ProfileTimelinePage {
+  userId: string;
+  /** Cursor this page was fetched with (null = first page). */
+  cursor: string | null;
+  /** ISO timestamp of the SocialData fetch that produced this page. */
+  fetchedAt: string;
+  /** "ok" — page fetched (media may still be empty). "skipped" — private/suspended/deleted. */
+  status: "ok" | "skipped";
+  reason?: SkippedProfileReason;
+  user: RetweeterSummary;
+  /** Media from this page's tweets, in recency order (no video-first partition). */
+  media: ProfileMediaItem[];
+  /** Pass back as `cursor` for the next page; null when the timeline is exhausted. */
+  nextCursor: string | null;
+}
+
+/**
+ * Fetch ONE page (~20 most recent posts) of a profile's full media
+ * timeline for the "View More" view (step 8). Unlike the sampled feed
+ * this keeps recency order and does not stop at 9 items — the client
+ * pages through with `nextCursor` until it is null. Protected profiles
+ * are skipped without an API call; private/suspended/deleted profiles
+ * come back as "skipped" instead of throwing. Global failures throw
+ * SocialDataError like fetchProfileMedia. Callers cache each page (see
+ * profile-media-store) so revisiting the timeline within the TTL does
+ * not re-spend API calls.
+ */
+export async function fetchProfileTimelinePage(
+  user: RetweeterSummary,
+  cursor: string | null,
+  fetchTweets: FetchUserTweets = getUserTweets,
+): Promise<ProfileTimelinePage> {
+  const base = { userId: user.id_str, cursor, fetchedAt: new Date().toISOString(), user };
+
+  if (user.protected) {
+    return { ...base, status: "skipped", reason: "private", media: [], nextCursor: null };
+  }
+
+  try {
+    const result = await fetchTweets(user.id_str, cursor ? { cursor } : {});
+    return {
+      ...base,
+      status: "ok",
+      media: extractMediaItems(result.tweets, {
+        limit: Number.POSITIVE_INFINITY,
+        preferVideos: false,
+      }),
+      nextCursor: result.nextCursor,
+    };
+  } catch (error) {
+    if (error instanceof SocialDataError && SKIP_KINDS.has(error.kind)) {
+      const reason = error.kind === "not_found" ? "not_found" : "private";
+      return { ...base, status: "skipped", reason, media: [], nextCursor: null };
+    }
+    throw error;
+  }
 }

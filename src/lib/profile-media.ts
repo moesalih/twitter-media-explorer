@@ -90,6 +90,20 @@ export interface ProfileMediaResult {
   fetchedAt: string;
 }
 
+/** One page of a profile's full media timeline (plan step 8, "View More"). */
+export interface ProfileTimelinePageResult {
+  user: RetweeterSummary;
+  status: "ok" | "skipped";
+  reason?: SkippedProfileReason;
+  /** Media from this page's posts, in recency order; may be empty even when "ok". */
+  media: ProfileMediaItem[];
+  /** Pass back for the next page; null when the timeline is exhausted. */
+  nextCursor: string | null;
+  /** "cache" when served from the backend store, "api" when freshly fetched. */
+  source: "cache" | "api";
+  fetchedAt: string;
+}
+
 export type ProfileSamplingErrorKind = TweetLookupErrorKind;
 
 /** A profile-sampling failure carrying the server's user-facing message. */
@@ -241,4 +255,33 @@ export async function fetchProfileMediaForUser(
     throw new ProfileSamplingError("unavailable", FALLBACK_MESSAGES.unavailable, 0);
   }
   return body as unknown as ProfileMediaResult;
+}
+
+/**
+ * Fetch one page of a profile's full media timeline (plan step 8):
+ * POST /api/users/[id]/timeline. Pass the previous page's `nextCursor`
+ * for the next page (null/omitted for the first). Pages are server-cached
+ * per cursor. Throws ProfileSamplingError on request/global failures; a
+ * private/deleted profile comes back as a "skipped" result.
+ */
+export async function fetchProfileTimelinePageForUser(
+  user: RetweeterSummary,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ProfileTimelinePageResult> {
+  const body = await fetchJson(
+    `/api/users/${encodeURIComponent(user.id_str)}/timeline`,
+    { method: "POST", body: JSON.stringify({ user, cursor }) },
+    signal,
+  );
+  if (
+    body === null ||
+    typeof body !== "object" ||
+    !("media" in body) ||
+    !Array.isArray((body as { media: unknown }).media)
+  ) {
+    throw new ProfileSamplingError("unavailable", FALLBACK_MESSAGES.unavailable, 0);
+  }
+  const result = body as unknown as ProfileTimelinePageResult;
+  return { ...result, nextCursor: result.nextCursor ?? null };
 }

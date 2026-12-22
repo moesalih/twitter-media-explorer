@@ -70,12 +70,12 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 8. Media viewer and View More
 
-- [ ] Clicking a media item opens a full-screen viewer.
-- [ ] Videos get playback controls. Photos get zoom and pan.
-- [ ] Show likes, retweets, and posted date.
-- [ ] “View More” opens that profile’s full media timeline.
-- [ ] Review: viewer open, close, and metadata.
-- [ ] Test: open a photo, open a video, and open View More for one profile.
+- [x] Clicking a media item opens a full-screen viewer.
+- [x] Videos get playback controls. Photos get zoom and pan.
+- [x] Show likes, retweets, and posted date.
+- [x] “View More” opens that profile’s full media timeline.
+- [x] Review: viewer open, close, and metadata.
+- [x] Test: open a photo, open a video, and open View More for one profile.
 
 ## 9. Recursive search
 
