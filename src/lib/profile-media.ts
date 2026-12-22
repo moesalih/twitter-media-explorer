@@ -1,6 +1,6 @@
 /**
  * Client-safe types and fetcher for profile sampling (plan step 5):
- * GET /api/tweets/[id]/sample. Safe to import from client components —
+ * POST /api/tweets/[id]/sample. Safe to import from client components —
  * the SocialData API key, sampling, and the profile-media cache stay on
  * the server.
  */
@@ -67,6 +67,12 @@ export interface SampleCandidatesResult {
   requested: number;
   /** Size of the stored retweeter list the sample was drawn from. */
   poolTotal: number;
+  /**
+   * Stored retweeters minus protected accounts — the set candidates are
+   * drawn from. The feed compares its shown+skipped count against this to
+   * know the pool is exhausted (step 7). Absent on older responses.
+   */
+  eligibleTotal?: number;
   /** Shuffled, non-private, non-excluded candidates in draw order. */
   candidates: RetweeterSummary[];
 }
@@ -174,27 +180,33 @@ async function fetchJson(path: string, init: RequestInit, signal?: AbortSignal):
 
 /**
  * Draw candidate users for a tweet (summaries only, no media fetched):
- * GET /api/tweets/[id]/sample. Fast once the retweeter list is stored;
+ * POST /api/tweets/[id]/sample. Fast once the retweeter list is stored;
  * the caller then loads each candidate's media separately via
  * fetchProfileMediaForUser so cards can render progressively.
+ *
+ * POST (not GET) because `exclude` grows with every profile shown or
+ * skipped during infinite scrolling (step 7) and would eventually exceed
+ * URL length limits as a query string.
  */
 export async function fetchSampleCandidates(
   tweetId: string,
   options?: FetchSampleCandidatesOptions,
   signal?: AbortSignal,
 ): Promise<SampleCandidatesResult> {
-  const params = new URLSearchParams();
-  if (options?.count !== undefined) {
-    params.set("count", String(options.count));
-  }
   const exclude = options?.exclude?.filter((id) => /^\d+$/.test(id)) ?? [];
-  if (exclude.length > 0) {
-    params.set("exclude", exclude.join(","));
+  const payload: { count?: number; exclude?: string[] } = {};
+  if (options?.count !== undefined) {
+    payload.count = options.count;
   }
-  const query = params.toString();
-  const path = `/api/tweets/${encodeURIComponent(tweetId)}/sample${query ? `?${query}` : ""}`;
+  if (exclude.length > 0) {
+    payload.exclude = exclude;
+  }
 
-  const body = await fetchJson(path, { method: "GET" }, signal);
+  const body = await fetchJson(
+    `/api/tweets/${encodeURIComponent(tweetId)}/sample`,
+    { method: "POST", body: JSON.stringify(payload) },
+    signal,
+  );
   if (
     body === null ||
     typeof body !== "object" ||

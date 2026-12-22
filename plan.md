@@ -63,10 +63,10 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 7. Infinite scroll
 
-- [ ] As the user scrolls, load 5–10 new profiles from the remaining retweeter list.
-- [ ] Stop when every sampled retweeter has been shown.
-- [ ] Review: loading state at the bottom of the feed.
-- [ ] Test: scroll loads more unique profiles without duplicating cards.
+- [x] As the user scrolls, load 5–10 new profiles from the remaining retweeter list.
+- [x] Stop when every sampled retweeter has been shown.
+- [x] Review: loading state at the bottom of the feed.
+- [x] Test: scroll loads more unique profiles without duplicating cards.
 
 ## 8. Media viewer and View More
 

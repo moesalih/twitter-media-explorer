@@ -10,7 +10,7 @@ import {
 /**
  * Feed state for sampled profiles (plan steps 5–7): loads one batch at a
  * time. A batch first draws candidate summaries from
- * GET /api/tweets/[id]/sample (fast — no media fetched), then loads each
+ * POST /api/tweets/[id]/sample (fast — no media fetched), then loads each
  * candidate's media via POST /api/users/[id]/media with a small worker
  * pool, appending each card as it resolves so the feed fills in
  * progressively instead of waiting for the slowest profile. Batches stop
@@ -28,6 +28,8 @@ export interface ProfileFeed {
   status: ProfileFeedStatus;
   error: ProfileSamplingError | null;
   poolTotal: number;
+  /** Retweeters minus protected accounts — the drawable pool (0 until drawn). */
+  eligibleTotal: number;
   /** Last batch stopped early (attempt cap or API limit). */
   truncated: boolean;
   /** False once the eligible pool is exhausted. */
@@ -49,6 +51,7 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
   const [status, setStatus] = useState<ProfileFeedStatus>("loading");
   const [error, setError] = useState<ProfileSamplingError | null>(null);
   const [poolTotal, setPoolTotal] = useState(0);
+  const [eligibleTotal, setEligibleTotal] = useState(0);
   const [truncated, setTruncated] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -75,6 +78,7 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
         if (!isCurrent()) return;
 
         setPoolTotal(draw.poolTotal);
+        if (typeof draw.eligibleTotal === "number") setEligibleTotal(draw.eligibleTotal);
         setError(null);
         setStatus("ready"); // candidates known; cards append below
 
@@ -166,11 +170,19 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
           return;
         }
 
-        const hitTarget = successes >= TARGET_BATCH_SIZE;
         setTruncated(Boolean(globalError));
-        // More candidates may exist unless this draw came up short.
+        // Stop exactly when the eligible pool is exhausted: every eligible
+        // retweeter is either shown (a profile) or skipped, i.e. in
+        // seenIds. Candidates this batch drew but never processed (target
+        // reached first, or a global error stopped the pool) are not in
+        // seenIds, so they correctly keep `hasMore` true and can be drawn
+        // again by the next batch. Fall back to the draw-size heuristic
+        // when the server didn't report the eligible pool size.
         setHasMore(
-          Boolean(globalError) || hitTarget || draw.candidates.length >= CANDIDATES_PER_BATCH,
+          Boolean(globalError) ||
+            (typeof draw.eligibleTotal === "number"
+              ? seenIds.current.size < draw.eligibleTotal
+              : successes >= TARGET_BATCH_SIZE || draw.candidates.length >= CANDIDATES_PER_BATCH),
         );
         if (globalError) setError(globalError);
       } catch (cause) {
@@ -201,6 +213,7 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
     setSkipped([]);
     setError(null);
     setPoolTotal(0);
+    setEligibleTotal(0);
     setTruncated(false);
     setHasMore(false);
     setStatus("loading");
@@ -220,6 +233,8 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
     setProfiles([]);
     setSkipped([]);
     setError(null);
+    setPoolTotal(0);
+    setEligibleTotal(0);
     setHasMore(false);
     setStatus("loading");
     void loadBatch("initial");
@@ -231,6 +246,7 @@ export function useProfileFeed(tweetId: string): ProfileFeed {
     status,
     error,
     poolTotal,
+    eligibleTotal,
     truncated,
     hasMore,
     isLoadingMore,

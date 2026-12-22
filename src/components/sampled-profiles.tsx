@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { BadgeCheck, CircleAlert, Images, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,14 +8,53 @@ import { mediaProxyUrl, type ProfileMediaItem, type SampledProfile } from "@/lib
 import { useProfileFeed } from "@/lib/use-profile-feed";
 
 /**
- * Feed cards for sampled retweeter profiles (plan steps 5–6): the profiles
- * returned by GET /api/tweets/[id]/sample, each rendered as a card with
+ * Feed cards for sampled retweeter profiles (plan steps 5–7): the profiles
+ * returned by POST /api/tweets/[id]/sample, each rendered as a card with
  * avatar, name/handle, follower/following/tweet counts, and a 3×3 media
  * grid (up to 9 items; videos autoplay muted, photos static). Clicking a
- * media item opens a viewer in step 8; infinite scroll is step 7.
+ * media item opens a viewer in step 8.
+ *
+ * Infinite scroll (step 7): a sentinel at the bottom of the feed is
+ * watched with IntersectionObserver (800px root margin, so the next batch
+ * starts fetching before the user reaches the end). `useProfileFeed`
+ * draws each batch excluding every user already shown or skipped, so
+ * scrolled-in cards never duplicate earlier ones, and `hasMore` flips
+ * false once the eligible retweeter pool is exhausted. The observer is
+ * re-armed after every batch (profiles/isLoadingMore change), which also
+ * keeps loading while the sentinel stays visible on short pages; it
+ * stands down while a load-more error is showing so a failing batch is
+ * retried by the user, not hammered. A "Load more" button mirrors the
+ * trigger for keyboard/screen-reader users and browsers without
+ * IntersectionObserver.
  */
 export function SampledProfiles({ tweetId }: { tweetId: string }) {
   const feed = useProfileFeed(tweetId);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  // Guards against the observer firing twice before the isLoadingMore
+  // state update lands (which would restart the batch mid-flight).
+  const loadTriggeredRef = useRef(false);
+
+  const { hasMore, isLoadingMore, status, error, loadMore } = feed;
+  useEffect(() => {
+    if (!hasMore || isLoadingMore || status !== "ready" || error) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+
+    loadTriggeredRef.current = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (loadTriggeredRef.current) return;
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadTriggeredRef.current = true;
+          loadMore();
+        }
+      },
+      { rootMargin: "800px 0px", threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+    // feed.profiles.length re-arms the observer after each batch appends.
+  }, [hasMore, isLoadingMore, status, error, loadMore, feed.profiles.length]);
 
   if (feed.profiles.length === 0 && (feed.status === "loading" || feed.isLoadingMore)) {
     return (
@@ -77,8 +117,9 @@ export function SampledProfiles({ tweetId }: { tweetId: string }) {
             <Images className="size-8 text-muted-foreground" aria-hidden />
             <p className="font-medium">No sampled profiles with media</p>
             <p className="max-w-sm text-sm text-muted-foreground">
-              The retweeters sampled here were private, deleted, or had no photos or videos in their
-              recent posts. Try another tweet.
+              {feed.hasMore || feed.isLoadingMore
+                ? "The retweeters sampled so far were private, deleted, or had no photos or videos in their recent posts. Still sampling the remaining retweeters…"
+                : "The retweeters sampled here were private, deleted, or had no photos or videos in their recent posts. Try another tweet."}
             </p>
           </CardContent>
         </Card>
@@ -90,13 +131,56 @@ export function SampledProfiles({ tweetId }: { tweetId: string }) {
         </div>
       )}
 
-      {feed.isLoadingMore && (
-        <p
-          aria-live="polite"
-          className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-          Loading profiles…
+      {/* Step 7 sentinel: when this approaches the viewport (800px margin)
+          the observer above loads the next batch. Always rendered in the
+          ready state so the effect can attach to it. */}
+      <div ref={sentinelRef} aria-hidden className="h-px" />
+
+      {feed.isLoadingMore && feed.profiles.length > 0 && (
+        <div aria-live="polite" className="mt-4">
+          <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            Loading more profiles…
+          </p>
+          <div className="space-y-4" aria-hidden>
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        </div>
+      )}
+
+      {!feed.isLoadingMore && feed.error && feed.status === "ready" && (
+        <Card className="mt-4">
+          <CardContent className="flex flex-col items-start gap-3 pt-4 sm:flex-row sm:items-center">
+            <p role="alert" className="flex flex-1 items-start gap-1.5 text-sm text-destructive">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{feed.error.message}</span>
+            </p>
+            {feed.hasMore && (
+              <Button type="button" variant="outline" size="sm" onClick={feed.loadMore}>
+                Load more profiles
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {!feed.isLoadingMore && !feed.error && feed.hasMore && (
+        <div className="mt-4 flex justify-center">
+          <Button type="button" variant="outline" onClick={feed.loadMore}>
+            Load more profiles
+          </Button>
+        </div>
+      )}
+
+      {!feed.isLoadingMore && !feed.hasMore && feed.profiles.length > 0 && (
+        <p aria-live="polite" className="mt-4 text-center text-sm text-muted-foreground">
+          You&apos;ve reached the end — every eligible retweeter has been sampled (
+          {data.profiles.length} shown
+          {data.skipped.length > 0
+            ? `, ${data.skipped.length} skipped — private, deleted, or no media`
+            : ""}
+          ).
         </p>
       )}
 
