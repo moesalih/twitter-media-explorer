@@ -1,0 +1,264 @@
+"use client";
+
+import { BadgeCheck, CircleAlert, Images, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { mediaProxyUrl, type ProfileMediaItem, type SampledProfile } from "@/lib/profile-media";
+import { useProfileFeed } from "@/lib/use-profile-feed";
+
+/**
+ * Feed cards for sampled retweeter profiles (plan steps 5–6): the profiles
+ * returned by GET /api/tweets/[id]/sample, each rendered as a card with
+ * avatar, name/handle, follower/following/tweet counts, and a 3×3 media
+ * grid (up to 9 items; videos autoplay muted, photos static). Clicking a
+ * media item opens a viewer in step 8; infinite scroll is step 7.
+ */
+export function SampledProfiles({ tweetId }: { tweetId: string }) {
+  const feed = useProfileFeed(tweetId);
+
+  if (feed.profiles.length === 0 && (feed.status === "loading" || feed.isLoadingMore)) {
+    return (
+      <section aria-live="polite" className="mt-6">
+        <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Sampling retweeters and fetching their media…
+        </p>
+        <div className="space-y-4" aria-hidden>
+          {[0, 1, 2].map((card) => (
+            <SkeletonCard key={card} />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (feed.status === "error" && feed.profiles.length === 0) {
+    const message =
+      feed.error?.message ?? "Something went wrong while sampling profiles. Try again.";
+    return (
+      <section aria-live="polite" className="mt-6">
+        <p className="mb-2 text-sm font-medium text-muted-foreground">Media from retweeters</p>
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 pt-4 sm:flex-row sm:items-center">
+            <p role="alert" className="flex flex-1 items-start gap-1.5 text-sm text-destructive">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{message}</span>
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={feed.retry}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      </section>
+    );
+  }
+
+  const data = {
+    profiles: feed.profiles,
+    skipped: feed.skipped,
+    poolTotal: feed.poolTotal,
+    truncated: feed.truncated,
+  };
+
+  return (
+    <section aria-live="polite" className="mt-6">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h2 className="text-sm font-medium text-muted-foreground">Media from retweeters</h2>
+        <p className="text-sm text-muted-foreground">
+          {data.profiles.length} {data.profiles.length === 1 ? "profile" : "profiles"} sampled from{" "}
+          {data.poolTotal.toLocaleString()} retweeters
+          {data.truncated ? " · stopped early (attempt cap or API limit)" : ""}
+        </p>
+      </div>
+
+      {data.profiles.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
+            <Images className="size-8 text-muted-foreground" aria-hidden />
+            <p className="font-medium">No sampled profiles with media</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              The retweeters sampled here were private, deleted, or had no photos or videos in their
+              recent posts. Try another tweet.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {data.profiles.map((profile) => (
+            <ProfileFeedCard key={profile.user.id_str} profile={profile} />
+          ))}
+        </div>
+      )}
+
+      {feed.isLoadingMore && (
+        <p
+          aria-live="polite"
+          className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Loading profiles…
+        </p>
+      )}
+
+      {data.skipped.length > 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Skipped {data.skipped.length} {data.skipped.length === 1 ? "candidate" : "candidates"}{" "}
+          (private, deleted, or no media) while sampling.{" "}
+          <span className="text-xs">
+            {data.skipped.map((entry) => `@${entry.user.screen_name}`).join(", ")}
+          </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function formatCount(value: number): string {
+  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(
+    value,
+  );
+}
+
+function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
+  const { user, media } = profile;
+  const profileUrl = `https://x.com/${user.screen_name}`;
+  const externalProps = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+  return (
+    <Card>
+      <CardContent>
+        <div className="flex items-center gap-3">
+          <a
+            href={profileUrl}
+            {...externalProps}
+            aria-label={`View ${user.name} (@${user.screen_name}) on X`}
+            className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {/* Plain <img>: avatars come from pbs.twimg.com, which isn't a
+                configured Next.js remote image host. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={user.profile_image_url_https}
+              alt=""
+              width={48}
+              height={48}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="size-12 rounded-full object-cover"
+            />
+          </a>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <a
+                href={profileUrl}
+                {...externalProps}
+                className="truncate font-semibold hover:underline"
+              >
+                {user.name}
+              </a>
+              {user.verified && (
+                <BadgeCheck className="size-4 shrink-0 text-primary" aria-label="Verified" />
+              )}
+            </div>
+            <a
+              href={profileUrl}
+              {...externalProps}
+              className="block truncate text-sm text-muted-foreground hover:underline"
+            >
+              @{user.screen_name}
+            </a>
+          </div>
+        </div>
+
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <span>
+            <span className="font-semibold text-foreground">
+              {formatCount(user.followers_count)}
+            </span>{" "}
+            followers
+          </span>
+          <span>
+            <span className="font-semibold text-foreground">{formatCount(user.friends_count)}</span>{" "}
+            following
+          </span>
+          <span>
+            <span className="font-semibold text-foreground">
+              {formatCount(user.statuses_count)}
+            </span>{" "}
+            tweets
+          </span>
+        </p>
+
+        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+          {media.slice(0, 9).map((item) => (
+            <MediaCell key={item.id_str} item={item} />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function MediaCell({ item }: { item: ProfileMediaItem }) {
+  // The muted bg is the cell's loading skeleton (photos load lazily; video
+  // posters cover theirs). Step 8 turns cells into viewer triggers.
+  const cellClassName = "aspect-square w-full overflow-hidden rounded-lg bg-muted outline-none";
+
+  if (item.type === "photo") {
+    return (
+      <div className={cellClassName}>
+        {/* Plain <img>: media hosts (pbs.twimg.com) aren't configured
+            Next.js remote image hosts. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={item.media_url_https}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className={cellClassName}>
+      <video
+        src={mediaProxyUrl(item.url)}
+        poster={item.media_url_https}
+        autoPlay
+        // React doesn't always apply the muted attribute to the property
+        // autoplay checks; set it explicitly so playback is never blocked.
+        ref={(element) => {
+          if (element) element.muted = true;
+        }}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-label={item.full_text ? `Video: ${item.full_text}` : "Video"}
+        className="h-full w-full bg-black object-cover"
+      />
+    </div>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className="rounded-xl border border-border p-4">
+      <div className="flex items-center gap-3">
+        <div className="size-12 shrink-0 animate-pulse rounded-full bg-muted" />
+        <div className="flex-1 space-y-2">
+          <div className="h-3.5 w-32 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+        </div>
+      </div>
+      <div className="mt-3 h-3 w-48 animate-pulse rounded bg-muted" />
+      <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => (
+          <div key={cell} className="aspect-square animate-pulse rounded-lg bg-muted" />
+        ))}
+      </div>
+    </div>
+  );
+}

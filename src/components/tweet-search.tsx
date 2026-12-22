@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { RetweeterList } from "@/components/retweeter-list";
 import { parseTweetUrl } from "@/lib/tweet-url";
+import { mediaProxyUrl } from "@/lib/profile-media";
 import { fetchTweetById, TweetLookupError } from "@/lib/tweet-lookup";
 import type { TweetSummary } from "@/lib/tweet-lookup";
 
@@ -195,7 +196,7 @@ function ConfirmedTweet({ tweet }: { tweet: TweetSummary }) {
                   ) : (
                     <video
                       key={item.id_str}
-                      src={item.url}
+                      src={mediaProxyUrl(item.url)}
                       poster={item.media_url_https}
                       controls
                       muted

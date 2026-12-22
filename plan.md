@@ -44,22 +44,22 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 5. Profile sampling and media retrieval
 
-- [ ] Randomly select 5–10 profiles from the stored retweeter list.
-- [ ] For each profile, fetch recent tweets (about 50–100 posts).
-- [ ] Keep tweets with images or videos. Prefer videos. Return up to 9 media items.
-- [ ] Skip private, suspended, or deleted accounts and continue with others.
-- [ ] Cache profile media so the same profile is not fetched again.
-- [ ] Review: sampling, media filtering, and API call count.
-- [ ] Test: one search returns sampled profiles with media; a private account does not break the batch.
+- [x] Randomly select 5–10 profiles from the stored retweeter list.
+- [x] For each profile, fetch recent tweets (about 50–100 posts).
+- [x] Keep tweets with images or videos. Prefer videos. Return up to 9 media items.
+- [x] Skip private, suspended, or deleted accounts and continue with others.
+- [x] Cache profile media so the same profile is not fetched again.
+- [x] Review: sampling, media filtering, and API call count.
+- [x] Test: one search returns sampled profiles with media; a private account does not break the batch.
 
 ## 6. Feed cards
 
-- [ ] Render each profile as a card: avatar, username, followers, following, tweet count.
-- [ ] Avatar and username open the X.com profile in a new tab.
-- [ ] Show up to 9 media items in a 3×3 grid. Videos autoplay muted. Images stay static.
-- [ ] Show skeleton loaders while profiles and media load.
-- [ ] Review: card layout on desktop and mobile.
-- [ ] Test: a successful search shows cards, stats, and media grids.
+- [x] Render each profile as a card: avatar, username, followers, following, tweet count.
+- [x] Avatar and username open the X.com profile in a new tab.
+- [x] Show up to 9 media items in a 3×3 grid. Videos autoplay muted. Images stay static.
+- [x] Show skeleton loaders while profiles and media load.
+- [x] Review: card layout on desktop and mobile.
+- [x] Test: a successful search shows cards, stats, and media grids.
 
 ## 7. Infinite scroll
 

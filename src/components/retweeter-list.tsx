@@ -5,6 +5,7 @@ import { CircleAlert, Loader2, Repeat2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { SampledProfiles } from "@/components/sampled-profiles";
 import { fetchRetweeters, RetweeterDiscoveryError, type RetweeterSummary } from "@/lib/retweeters";
 
 /**
@@ -127,6 +128,10 @@ export function RetweeterList({ tweetId }: { tweetId: string }) {
           )}
         </CardContent>
       </Card>
+
+      {/* Sampling (step 5) renders only after the stored list has loaded,
+          so this query and the sample route never race to fetch it. */}
+      <SampledProfiles tweetId={tweetId} />
     </section>
   );
 }
