@@ -20,19 +20,19 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 2. App shell
 
-- [ ] Remove the starter page and component demo.
-- [ ] Add a mobile-first home page with a tweet URL input and search button.
-- [ ] Add TanStack React Query and a client provider for page data loading.
-- [ ] Review: page layout on desktop and a phone-sized viewport.
-- [ ] Test: the input and button render and accept text.
+- [x] Remove the starter page and component demo.
+- [x] Add a mobile-first home page with a tweet URL input and search button.
+- [x] Add TanStack React Query and a client provider for page data loading.
+- [x] Review: page layout on desktop and a phone-sized viewport.
+- [x] Test: the input and button render and accept text.
 
 ## 3. Tweet input and validation
 
-- [ ] Parse `twitter.com` and `x.com` post URLs and extract the tweet ID.
-- [ ] Confirm the tweet exists before searching.
-- [ ] Show a clear error for an invalid URL, missing tweet, or API failure.
-- [ ] Review: URL parsing and error messages.
-- [ ] Test: valid URL, invalid URL, and a tweet that does not exist.
+- [x] Parse `twitter.com` and `x.com` post URLs and extract the tweet ID.
+- [x] Confirm the tweet exists before searching.
+- [x] Show a clear error for an invalid URL, missing tweet, or API failure.
+- [x] Review: URL parsing and error messages.
+- [x] Test: valid URL, invalid URL, and a tweet that does not exist.
 
 ## 4. Retweet discovery
 
