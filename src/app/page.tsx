@@ -2,7 +2,7 @@ import { TweetSearch } from "@/components/tweet-search";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-10 sm:px-6 sm:py-16">
+    <main className="px-safe mx-auto flex min-h-dvh w-full max-w-2xl flex-col py-10 sm:py-16">
       <header className="mb-8 sm:mb-10">
         <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
           Twitter Media Explorer

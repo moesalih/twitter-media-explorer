@@ -95,11 +95,11 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 11. Mobile, performance, and errors
 
-- [ ] Make the feed and viewer mobile-first and responsive.
-- [ ] Add a mobile viewer: bottom sheet or carousel, with swipe navigation.
-- [ ] Support touch zoom and swipe.
-- [ ] Lazy-load images and videos. Pause video autoplay when off-screen.
-- [ ] Show clear messages for invalid tweets, API errors, and empty results.
+- [x] Make the feed and viewer mobile-first and responsive.
+- [x] Add a mobile viewer: bottom sheet or carousel, with swipe navigation.
+- [x] Support touch zoom and swipe.
+- [x] Lazy-load images and videos. Pause video autoplay when off-screen.
+- [x] Show clear messages for invalid tweets, API errors, and empty results.
 - [ ] Review: phone-sized layout and error states.
 - [ ] Test: search, scroll, open media, swipe, and recover from an error on mobile.
 

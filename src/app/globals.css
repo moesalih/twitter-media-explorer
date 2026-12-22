@@ -130,3 +130,30 @@
     @apply font-sans;
   }
 }
+
+/*
+ * Safe-area helpers (plan step 11). The layout exports viewportFit:
+ * "cover" so fixed overlays can run edge-to-edge on notched phones;
+ * these keep header/footer/page content clear of the notch, status
+ * bar, and home indicator. Horizontal page padding keeps the usual
+ * 1rem (1.5rem on sm+) and grows past the side insets in landscape.
+ */
+@layer utilities {
+  .header-safe {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: 0.75rem;
+  }
+  .footer-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .px-safe {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+  @media (min-width: 640px) {
+    .px-safe {
+      padding-left: max(1.5rem, env(safe-area-inset-left));
+      padding-right: max(1.5rem, env(safe-area-inset-right));
+    }
+  }
+}

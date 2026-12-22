@@ -188,7 +188,7 @@ export function ProfileTimeline({
       className="fixed inset-0 z-40 flex flex-col bg-background"
     >
       <div className="border-b border-border">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="header-safe mx-auto flex w-full max-w-2xl items-center gap-3 px-4 sm:px-6">
           <a
             href={profileUrl}
             target="_blank"
@@ -213,7 +213,10 @@ export function ProfileTimeline({
               </span>
             </span>
           </a>
-          <span aria-live="polite" className="ml-auto shrink-0 text-sm text-muted-foreground">
+          <span
+            aria-live="polite"
+            className="ml-auto hidden shrink-0 text-sm text-muted-foreground min-[420px]:inline"
+          >
             {items.length} {items.length === 1 ? "item" : "items"} loaded
           </span>
           <Button
@@ -231,7 +234,7 @@ export function ProfileTimeline({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-2xl px-4 py-4 sm:px-6">
+        <div className="px-safe mx-auto w-full max-w-2xl py-4">
           {skipped ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center">
               <Images className="size-8 text-muted-foreground" aria-hidden />

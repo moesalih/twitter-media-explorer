@@ -107,7 +107,13 @@ export function SampledProfiles({
               <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>{message}</span>
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={feed.retry}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-11 shrink-0 sm:h-7"
+              onClick={feed.retry}
+            >
               Try again
             </Button>
           </CardContent>
@@ -184,7 +190,13 @@ export function SampledProfiles({
               <span>{feed.error.message}</span>
             </p>
             {feed.hasMore && (
-              <Button type="button" variant="outline" size="sm" onClick={feed.loadMore}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-11 shrink-0 sm:h-7"
+                onClick={feed.loadMore}
+              >
                 Load more profiles
               </Button>
             )}
@@ -194,7 +206,12 @@ export function SampledProfiles({
 
       {!feed.isLoadingMore && !feed.error && feed.hasMore && (
         <div className="mt-4 flex justify-center">
-          <Button type="button" variant="outline" onClick={feed.loadMore}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 px-5 sm:h-8"
+            onClick={feed.loadMore}
+          >
             Load more profiles
           </Button>
         </div>
@@ -361,6 +378,7 @@ function ProfileFeedCard({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="h-10 sm:h-7"
                 onClick={() => void searchFromLatestPost()}
                 disabled={recursiveLoading}
                 aria-label={`Start a new search from @${user.screen_name}'s latest post`}
@@ -379,6 +397,7 @@ function ProfileFeedCard({
               type="button"
               variant="outline"
               size="sm"
+              className="h-10 sm:h-7"
               onClick={() => setTimelineOpen(true)}
               aria-label={`View more media from @${user.screen_name}`}
             >

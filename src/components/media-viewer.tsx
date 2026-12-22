@@ -16,6 +16,15 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  classifySwipe,
+  clampScale,
+  resolveSwipe,
+  MAX_SCALE,
+  MIN_SCALE,
+  pinchScale,
+  pointerDistance,
+} from "@/lib/media-gestures";
 import { mediaProxyUrl, type ProfileMediaItem } from "@/lib/profile-media";
 import type { RetweeterSummary } from "@/lib/retweeters";
 
@@ -26,10 +35,18 @@ import type { RetweeterSummary } from "@/lib/retweeters";
  * (buttons and arrow keys, Escape closes).
  *
  * Videos get native playback controls. Photos support zoom and pan:
- * double-click or the +/− buttons zoom (wheel zooms at the cursor
+ * double-click/tap or the +/− buttons zoom (wheel zooms at the cursor
  * extent too), and dragging pans while zoomed in. The footer shows
  * the owning tweet's likes, retweets, reply count, and posted date,
  * plus a link to the post on X.
+ *
+ * Mobile pass (step 11): the viewer is a swipeable carousel — one
+ * finger drags the item with your finger and a flick navigates
+ * (left = next, right = previous), a long downward swipe dismisses,
+ * and two fingers pinch to zoom a photo (then one finger pans it).
+ * Gesture math lives in lib/media-gestures.ts. Header/footer pad for
+ * the device safe areas (notch/home indicator), with viewportFit
+ * "cover" from the layout viewport export.
  */
 
 let scrollLockCount = 0;
@@ -55,13 +72,6 @@ export function useBodyScrollLock(active: boolean): void {
       }
     };
   }, [active]);
-}
-
-const MIN_SCALE = 1;
-const MAX_SCALE = 4;
-
-function clampScale(value: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value));
 }
 
 function formatCount(value: number): string {
@@ -105,16 +115,31 @@ export function MediaViewer({
   const item = items[index];
   const closeRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{
-    pointerId: number;
+  // Live pointers (mouse/touch) on the stage, keyed by pointerId. The
+  // gesture mode is derived from the count on every event: two pointers
+  // on a photo = pinch, one pointer = pan (zoomed photo) or carousel
+  // swipe (everything else). `gestureRef` holds the values the current
+  // one-finger gesture started from so moves are relative, not absolute.
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const gestureRef = useRef<{
     startX: number;
     startY: number;
     startOffsetX: number;
     startOffsetY: number;
+    startScale: number;
+    startDistance: number;
+    startMidX: number;
+    startMidY: number;
+    /** Last direction this drag classified as mid-move (arc fallback). */
+    swipeIntent: "prev" | "next" | "down" | null;
   } | null>(null);
 
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  // Finger-following translation while swiping between items (or down
+  // toward dismiss); snaps back to 0 on release unless the swipe lands.
+  const [swipeOffset, setSwipeOffset] = useState({ x: 0, y: 0 });
+  const [mediaError, setMediaError] = useState(false);
 
   const isPhoto = item?.type === "photo";
   const canPrev = index > 0;
@@ -127,11 +152,14 @@ export function MediaViewer({
     if (index < items.length - 1) onIndexChange(index + 1);
   }, [index, items.length, onIndexChange]);
 
-  // Reset zoom whenever the displayed item changes.
+  // Reset zoom, swipe, and load-error state whenever the item changes.
   useEffect(() => {
     setScale(1);
     setOffset({ x: 0, y: 0 });
-    dragRef.current = null;
+    setSwipeOffset({ x: 0, y: 0 });
+    setMediaError(false);
+    pointersRef.current.clear();
+    gestureRef.current = null;
   }, [item?.id_str]);
 
   // Focus the close button on open and restore focus to the trigger on
@@ -183,31 +211,137 @@ export function MediaViewer({
   const profileUrl = `https://x.com/${user.screen_name}`;
   const zoomed = scale > MIN_SCALE;
 
+  function pointerList(): { x: number; y: number }[] {
+    return [...pointersRef.current.values()];
+  }
+
   function onStagePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (!isPhoto || scale <= MIN_SCALE) return;
-    dragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startOffsetX: offset.x,
-      startOffsetY: offset.y,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // Touch pointers are implicitly captured to their target, so only a
+    // mouse drag needs explicit capture — and never steal a press that
+    // started on a <video>'s own surface/controls, or taps there would
+    // stop reaching the native controls.
+    if (event.pointerType === "mouse" && !(event.target instanceof HTMLVideoElement)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const points = pointerList();
+    if (points.length === 2 && isPhoto) {
+      // Second finger down: (re)base a pinch from the current spread.
+      const [a, b] = points;
+      gestureRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startOffsetX: offset.x,
+        startOffsetY: offset.y,
+        startScale: scale,
+        startDistance: pointerDistance(a, b),
+        startMidX: (a.x + b.x) / 2,
+        startMidY: (a.y + b.y) / 2,
+        swipeIntent: null,
+      };
+      setSwipeOffset({ x: 0, y: 0 });
+    } else if (points.length === 1) {
+      gestureRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startOffsetX: offset.x,
+        startOffsetY: offset.y,
+        startScale: scale,
+        startDistance: 0,
+        startMidX: event.clientX,
+        startMidY: event.clientY,
+        swipeIntent: null,
+      };
+    }
   }
 
   function onStagePointerMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    setOffset({
-      x: drag.startOffsetX + (event.clientX - drag.startX),
-      y: drag.startOffsetY + (event.clientY - drag.startY),
-    });
+    if (!pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+    const points = pointerList();
+
+    if (points.length === 2 && isPhoto) {
+      const [a, b] = points;
+      setScale(pinchScale(gesture.startScale, gesture.startDistance, pointerDistance(a, b)));
+      setOffset({
+        x: gesture.startOffsetX + ((a.x + b.x) / 2 - gesture.startMidX),
+        y: gesture.startOffsetY + ((a.y + b.y) / 2 - gesture.startMidY),
+      });
+      return;
+    }
+    if (points.length !== 1) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (isPhoto && gesture.startScale > MIN_SCALE) {
+      // Zoomed photo: one finger pans (previous behaviour, now also touch).
+      setOffset({ x: gesture.startOffsetX + dx, y: gesture.startOffsetY + dy });
+    } else {
+      // Carousel swipe: the item follows the finger until release.
+      // Remember any mid-drag classification: real drags arc, so the
+      // release point alone may not classify even though the gesture
+      // clearly meant "next" halfway through (see resolveSwipe).
+      // And navigate prev/next the moment the threshold is crossed,
+      // rather than waiting for release: in Chrome DevTools device
+      // mode a mouse drag is translated to touch and the browser can
+      // cancel the gesture (pointercancel) or the release can land
+      // after the item has arced away — acting on the crossing makes
+      // the swipe land regardless. Swipe-down-to-close stays
+      // release-based (it needs the finger-following travel to read
+      // as a deliberate dismiss). After navigating, the item-change
+      // effect clears the live pointers, so one drag = one step.
+      setSwipeOffset({ x: dx, y: dy });
+      const intent = classifySwipe(dx, dy);
+      if (intent) gesture.swipeIntent = intent;
+      if (intent === "next" && canNext) {
+        goNext();
+        return;
+      }
+      if (intent === "prev" && canPrev) {
+        goPrev();
+        return;
+      }
+    }
   }
 
-  function endDrag(event: PointerEvent<HTMLDivElement>) {
-    if (dragRef.current?.pointerId === event.pointerId) {
-      dragRef.current = null;
+  function endPointer(event: PointerEvent<HTMLDivElement>) {
+    const wasTracked = pointersRef.current.delete(event.pointerId);
+    const gesture = gestureRef.current;
+    if (!wasTracked || !gesture) return;
+    const remaining = pointerList();
+
+    if (remaining.length === 1) {
+      // A finger lifted mid-pinch: rebase the one-finger gesture at the
+      // remaining finger so pan/swipe continues without a jump.
+      const [point] = remaining;
+      gestureRef.current = {
+        startX: point.x,
+        startY: point.y,
+        startOffsetX: offset.x,
+        startOffsetY: offset.y,
+        startScale: scale,
+        startDistance: 0,
+        startMidX: point.x,
+        startMidY: point.y,
+        swipeIntent: null,
+      };
+      return;
     }
+    if (remaining.length > 0) return;
+
+    gestureRef.current = null;
+    if (isPhoto && gesture.startScale > MIN_SCALE) return; // that was a pan
+    if (gesture.startDistance > 0) return; // that was a pinch, not a swipe
+    const direction = resolveSwipe(
+      event.clientX - gesture.startX,
+      event.clientY - gesture.startY,
+      gesture.swipeIntent,
+    );
+    setSwipeOffset({ x: 0, y: 0 });
+    if (direction === "next") goNext();
+    else if (direction === "prev") goPrev();
+    else if (direction === "down") onClose();
   }
 
   // Portaled to <body>: rendered inside the feed's `space-y-4` stack,
@@ -226,7 +360,7 @@ export function MediaViewer({
       }}
     >
       {/* Header: author + close */}
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="header-safe flex items-center gap-3 px-4 sm:px-6">
         <a
           href={profileUrl}
           target="_blank"
@@ -259,21 +393,23 @@ export function MediaViewer({
           size="icon-lg"
           onClick={onClose}
           aria-label="Close viewer"
-          className="shrink-0 rounded-full text-white hover:bg-white/15 hover:text-white"
+          className="size-11 shrink-0 rounded-full text-white hover:bg-white/15 hover:text-white sm:size-9"
         >
           <X aria-hidden />
         </Button>
       </div>
 
-      {/* Stage */}
+      {/* Stage. touch-none hands every touch on the media to the pointer
+          handlers above (swipe / pinch / pan) instead of the browser
+          scrolling or page-zooming the gesture away. */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 sm:px-14">
         <div
           ref={stageRef}
-          className={`flex max-h-full items-center justify-center overflow-hidden ${isPhoto ? (zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in") : ""}`}
+          className={`flex max-h-full touch-none items-center justify-center overflow-hidden ${isPhoto ? (zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in") : ""}`}
           onPointerDown={onStagePointerDown}
           onPointerMove={onStagePointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          onPointerUp={endPointer}
+          onPointerCancel={endPointer}
           onDoubleClick={
             isPhoto
               ? () => {
@@ -287,35 +423,79 @@ export function MediaViewer({
               : undefined
           }
         >
-          {isPhoto ? (
-            // Plain <img>: media hosts (pbs.twimg.com) aren't configured
-            // Next.js remote image hosts. draggable=false so a pan drag
-            // doesn't turn into a native image drag.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={item.media_url_https}
-              alt={item.full_text ? `Photo from @${user.screen_name}: ${item.full_text}` : "Photo"}
-              draggable={false}
-              referrerPolicy="no-referrer"
-              style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}
-              className="max-h-full max-w-full object-contain select-none"
-            />
+          {mediaError ? (
+            <div className="flex max-w-sm flex-col items-center gap-2 px-4 text-center">
+              <p className="font-medium">Couldn&apos;t load this media</p>
+              <p className="text-sm text-white/70">
+                The file may have been removed or the connection failed. You can still open the
+                original post on X.
+              </p>
+              <a
+                href={item.tweet_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 flex items-center gap-1 font-medium text-white hover:underline focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none"
+              >
+                View post on X
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            </div>
           ) : (
-            <video
-              key={item.id_str}
-              src={mediaProxyUrl(item.url)}
-              poster={item.media_url_https}
-              controls
-              autoPlay
-              loop
-              playsInline
-              aria-label={
-                item.full_text ? `Video from @${user.screen_name}: ${item.full_text}` : "Video"
-              }
-              className="max-h-full max-w-full bg-black object-contain"
-            />
+            <div
+              className="flex max-h-full touch-none items-center justify-center will-change-transform"
+              style={{
+                transform: `translate(${offset.x + swipeOffset.x}px, ${offset.y + swipeOffset.y}px)${isPhoto ? ` scale(${scale})` : ""}`,
+              }}
+            >
+              {isPhoto ? (
+                // Plain <img>: media hosts (pbs.twimg.com) aren't configured
+                // Next.js remote image hosts. draggable=false so a pan drag
+                // doesn't turn into a native image drag.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.media_url_https}
+                  alt={
+                    item.full_text ? `Photo from @${user.screen_name}: ${item.full_text}` : "Photo"
+                  }
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  onError={() => setMediaError(true)}
+                  className="max-h-full max-w-full touch-none object-contain select-none"
+                />
+              ) : (
+                <video
+                  key={item.id_str}
+                  src={mediaProxyUrl(item.url)}
+                  poster={item.media_url_https}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  onError={() => setMediaError(true)}
+                  aria-label={
+                    item.full_text ? `Video from @${user.screen_name}: ${item.full_text}` : "Video"
+                  }
+                  className="max-h-full max-w-full touch-none bg-black object-contain"
+                />
+              )}
+            </div>
           )}
         </div>
+
+        {/* Carousel dots (step 11): at-a-glance position for short lists;
+            the header counter covers longer timelines. */}
+        {items.length > 1 && items.length <= 12 && (
+          <div aria-hidden className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-1.5">
+            {items.map((entry, entryIndex) => (
+              <span
+                key={entry.id_str}
+                className={`size-1.5 rounded-full transition-opacity ${
+                  entryIndex === index ? "bg-white" : "bg-white/40"
+                }`}
+              />
+            ))}
+          </div>
+        )}
 
         <Button
           type="button"
@@ -324,7 +504,7 @@ export function MediaViewer({
           onClick={goPrev}
           disabled={!canPrev}
           aria-label="Previous media"
-          className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:left-3"
+          className="absolute top-1/2 left-2 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:left-3 sm:size-9"
         >
           <ChevronLeft aria-hidden />
         </Button>
@@ -335,14 +515,14 @@ export function MediaViewer({
           onClick={goNext}
           disabled={!canNext}
           aria-label="Next media"
-          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:right-3"
+          className="absolute top-1/2 right-2 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:right-3 sm:size-9"
         >
           <ChevronRight aria-hidden />
         </Button>
       </div>
 
       {/* Footer: zoom controls (photos), metadata, post link */}
-      <div className="px-4 pt-2 pb-4 sm:px-6">
+      <div className="footer-safe max-h-[45dvh] overflow-y-auto px-4 pt-2 sm:px-6">
         {isPhoto && (
           <div className="mb-3 flex items-center justify-center gap-1.5">
             <Button
@@ -395,7 +575,16 @@ export function MediaViewer({
             <span className="ml-2 hidden text-xs text-white/60 sm:inline">
               Scroll or double-click to zoom · drag to pan
             </span>
+            <span className="ml-2 text-xs text-white/60 sm:hidden">
+              Pinch or double-tap to zoom · swipe to browse
+            </span>
           </div>
+        )}
+
+        {!isPhoto && items.length > 1 && (
+          <p className="mb-3 text-center text-xs text-white/60 sm:hidden">
+            Swipe left/right to browse · swipe down to close
+          </p>
         )}
 
         {item.full_text && (
