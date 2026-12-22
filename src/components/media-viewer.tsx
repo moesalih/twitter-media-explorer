@@ -496,102 +496,117 @@ export function MediaViewer({
             ))}
           </div>
         )}
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          onClick={goPrev}
-          disabled={!canPrev}
-          aria-label="Previous media"
-          className="absolute top-1/2 left-2 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:left-3 sm:size-9"
-        >
-          <ChevronLeft aria-hidden />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          onClick={goNext}
-          disabled={!canNext}
-          aria-label="Next media"
-          className="absolute top-1/2 right-2 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:right-3 sm:size-9"
-        >
-          <ChevronRight aria-hidden />
-        </Button>
       </div>
 
-      {/* Footer: zoom controls (photos), metadata, post link */}
+      {/* Prev/next arrows: siblings of the stage, centered on the whole
+          dialog (the fixed root is their containing block) rather than
+          on the stage. The stage's height depends on the footer below
+          it, so centering here keeps the arrows at the same vertical
+          position no matter what a given item's footer contains. */}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-lg"
+        onClick={goPrev}
+        disabled={!canPrev}
+        aria-label="Previous media"
+        className="absolute top-1/2 left-2 z-10 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:left-3 sm:size-9"
+      >
+        <ChevronLeft aria-hidden />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-lg"
+        onClick={goNext}
+        disabled={!canNext}
+        aria-label="Next media"
+        className="absolute top-1/2 right-2 z-10 size-11 -translate-y-1/2 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white disabled:opacity-30 sm:right-3 sm:size-9"
+      >
+        <ChevronRight aria-hidden />
+      </Button>
+
+      {/* Footer: zoom controls (photos), metadata, post link. The zoom
+          row and the description below occupy fixed-height slots on
+          every item (see comments there), so the footer — and therefore
+          the stage whose height it squeezes — is the same height for
+          every item and the media doesn't resize between items. */}
       <div className="footer-safe max-h-[45dvh] overflow-y-auto px-4 pt-2 sm:px-6">
-        {isPhoto && (
-          <div className="mb-3 flex items-center justify-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setScale((prev) => clampScale(prev / 1.5))}
-              disabled={scale <= MIN_SCALE}
-              aria-label="Zoom out"
-              className="rounded-full text-white hover:bg-white/15 hover:text-white"
-            >
-              <ZoomOut aria-hidden />
-            </Button>
-            <button
-              type="button"
-              onClick={() => {
-                setScale(MIN_SCALE);
-                setOffset({ x: 0, y: 0 });
-              }}
-              aria-label="Reset zoom"
-              className="min-w-14 text-center text-sm text-white/80 tabular-nums hover:text-white focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none"
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setScale((prev) => clampScale(prev * 1.5))}
-              disabled={scale >= MAX_SCALE}
-              aria-label="Zoom in"
-              className="rounded-full text-white hover:bg-white/15 hover:text-white"
-            >
-              <ZoomIn aria-hidden />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setScale(MIN_SCALE);
-                setOffset({ x: 0, y: 0 });
-              }}
-              disabled={!zoomed}
-              aria-label="Reset zoom and center"
-              className="rounded-full text-white hover:bg-white/15 hover:text-white"
-            >
-              <RotateCcw aria-hidden />
-            </Button>
-            <span className="ml-2 hidden text-xs text-white/60 sm:inline">
-              Scroll or double-click to zoom · drag to pan
-            </span>
-            <span className="ml-2 text-xs text-white/60 sm:hidden">
-              Pinch or double-tap to zoom · swipe to browse
-            </span>
-          </div>
-        )}
+        {/* Fixed-height slot (h-7 = the sm buttons' height): always
+            rendered, holding the zoom controls on photos and the mobile
+            swipe hint (or nothing) on videos, so switching between a
+            photo and a video doesn't change the footer height. */}
+        <div className="mb-3 flex h-7 items-center justify-center gap-1.5">
+          {isPhoto ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setScale((prev) => clampScale(prev / 1.5))}
+                disabled={scale <= MIN_SCALE}
+                aria-label="Zoom out"
+                className="rounded-full text-white hover:bg-white/15 hover:text-white"
+              >
+                <ZoomOut aria-hidden />
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScale(MIN_SCALE);
+                  setOffset({ x: 0, y: 0 });
+                }}
+                aria-label="Reset zoom"
+                className="min-w-14 text-center text-sm text-white/80 tabular-nums hover:text-white focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:outline-none"
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setScale((prev) => clampScale(prev * 1.5))}
+                disabled={scale >= MAX_SCALE}
+                aria-label="Zoom in"
+                className="rounded-full text-white hover:bg-white/15 hover:text-white"
+              >
+                <ZoomIn aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setScale(MIN_SCALE);
+                  setOffset({ x: 0, y: 0 });
+                }}
+                disabled={!zoomed}
+                aria-label="Reset zoom and center"
+                className="rounded-full text-white hover:bg-white/15 hover:text-white"
+              >
+                <RotateCcw aria-hidden />
+              </Button>
+              <span className="ml-2 hidden text-xs text-white/60 sm:inline">
+                Scroll or double-click to zoom · drag to pan
+              </span>
+              <span className="ml-2 text-xs text-white/60 sm:hidden">
+                Pinch or double-tap to zoom · swipe to browse
+              </span>
+            </>
+          ) : items.length > 1 ? (
+            <p className="text-center text-xs text-white/60 sm:hidden">
+              Swipe left/right to browse · swipe down to close
+            </p>
+          ) : null}
+        </div>
 
-        {!isPhoto && items.length > 1 && (
-          <p className="mb-3 text-center text-xs text-white/60 sm:hidden">
-            Swipe left/right to browse · swipe down to close
-          </p>
-        )}
-
-        {item.full_text && (
-          <p className="mx-auto mb-3 line-clamp-3 max-w-2xl text-center text-sm whitespace-pre-wrap text-white/90">
-            {item.full_text}
-          </p>
-        )}
+        {/* Fixed height = exactly the 3 lines line-clamp-3 can show
+            (leading-5 × 3), always rendered even when the post has no
+            text or a one-liner, so the description's length can't grow
+            or shrink the footer between items. */}
+        <p className="mx-auto mb-3 h-[3.75rem] max-w-2xl line-clamp-3 text-center text-sm leading-5 whitespace-pre-wrap text-white/90">
+          {item.full_text}
+        </p>
 
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm text-white/80">
           <time dateTime={item.tweet_created_at} className="flex items-center gap-1.5">

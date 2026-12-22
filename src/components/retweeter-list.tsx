@@ -116,7 +116,10 @@ export function RetweeterList({
           {data.source === "cache" ? " · saved list" : ""}
         </p>
       </div>
-      <Card>
+      {/* py-0: Card pads itself vertically by --card-spacing, which
+          would leave empty bands above the first row and below the last;
+          the rows carry their own py-3. */}
+      <Card className="py-0">
         <CardContent className="divide-y divide-border px-0 py-0">
           <ul className="max-h-96 divide-y divide-border overflow-y-auto">
             {visible.map((user) => (
