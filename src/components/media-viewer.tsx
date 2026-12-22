@@ -115,6 +115,7 @@ export function MediaViewer({
   const item = items[index];
   const closeRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   // Live pointers (mouse/touch) on the stage, keyed by pointerId. The
   // gesture mode is derived from the count on every event: two pointers
   // on a photo = pinch, one pointer = pan (zoomed photo) or carousel
@@ -140,6 +141,11 @@ export function MediaViewer({
   // toward dismiss); snaps back to 0 on release unless the swipe lands.
   const [swipeOffset, setSwipeOffset] = useState({ x: 0, y: 0 });
   const [mediaError, setMediaError] = useState(false);
+  // The media proxy can still lose the video.twimg.com DNS lottery on a
+  // cold colo (see /api/media); a fresh <video> element a moment later is a
+  // new worker invocation and usually lands. Retry a few times, spaced,
+  // before giving up to the error panel.
+  const [mediaRetryCount, setMediaRetryCount] = useState(0);
 
   const isPhoto = item?.type === "photo";
   const canPrev = index > 0;
@@ -152,12 +158,30 @@ export function MediaViewer({
     if (index < items.length - 1) onIndexChange(index + 1);
   }, [index, items.length, onIndexChange]);
 
+  // Autoplay with sound is refused by browsers without enough engagement
+  // with the origin (the click that opened the viewer doesn't always
+  // count, and a slow 4K download outlives transient activation). The
+  // `autoPlay` attribute can't recover from that refusal, so drive play()
+  // explicitly: try with sound, and on refusal fall back to muted playback
+  // — the native controls let the viewer unmute from there.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || isPhoto) return;
+    video.play().catch(() => {
+      video.muted = true;
+      video.play().catch(() => {
+        // Still refused (data saver etc.) — poster + controls remain.
+      });
+    });
+  }, [isPhoto, item?.id_str, item?.url, mediaRetryCount]);
+
   // Reset zoom, swipe, and load-error state whenever the item changes.
   useEffect(() => {
     setScale(1);
     setOffset({ x: 0, y: 0 });
     setSwipeOffset({ x: 0, y: 0 });
     setMediaError(false);
+    setMediaRetryCount(0);
     pointersRef.current.clear();
     gestureRef.current = null;
   }, [item?.id_str]);
@@ -464,14 +488,24 @@ export function MediaViewer({
                 />
               ) : (
                 <video
-                  key={item.id_str}
+                  ref={videoRef}
+                  key={`${item.id_str}:${mediaRetryCount}`}
                   src={mediaProxyUrl(item.url)}
                   poster={item.media_url_https}
                   controls
                   autoPlay
                   loop
                   playsInline
-                  onError={() => setMediaError(true)}
+                  onError={() => {
+                    if (mediaRetryCount < 3) {
+                      setTimeout(
+                        () => setMediaRetryCount((count) => count + 1),
+                        1000 * (mediaRetryCount + 1),
+                      );
+                    } else {
+                      setMediaError(true);
+                    }
+                  }}
                   aria-label={
                     item.full_text ? `Video from @${user.screen_name}: ${item.full_text}` : "Video"
                   }
