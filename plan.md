@@ -13,10 +13,10 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 ## 1. SocialData client
 
 - [x] Add `.env.example` with `SOCIALDATA_API_KEY`.
-- [ ] Add a server-only SocialData client (tweet lookup, retweeters, user tweets) in 1 file.
-- [ ] Keep the API key on the server.
-- [ ] Review: client code and env handling.
-- [ ] Test: fetch one known tweet by ID from a local API route.
+- [x] Add a server-only SocialData client (tweet lookup, retweeters, user tweets) in 1 file.
+- [x] Keep the API key on the server.
+- [x] Review: client code and env handling.
+- [x] Test: fetch one known tweet by ID from a local API route.
 
 ## 2. App shell
 
