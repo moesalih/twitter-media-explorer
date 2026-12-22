@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Repeat2,
   RotateCcw,
+  Search,
   X,
   ZoomIn,
   ZoomOut,
@@ -87,12 +88,19 @@ export function MediaViewer({
   user,
   onClose,
   onIndexChange,
+  onSearchFromPost,
 }: {
   items: ProfileMediaItem[];
   index: number;
   user: RetweeterSummary;
   onClose: () => void;
   onIndexChange: (index: number) => void;
+  /**
+   * Plan step 9 (recursive search): start a new search from this media
+   * item's own post. The parent closes the viewer (and any timeline
+   * overlay beneath it) and resets the feed. Omitted = button hidden.
+   */
+  onSearchFromPost?: (tweetId: string, tweetUrl: string) => void;
 }) {
   const item = items[index];
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -430,6 +438,22 @@ export function MediaViewer({
             View post on X
             <ExternalLink className="size-3.5" aria-hidden />
           </a>
+          {onSearchFromPost && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                onSearchFromPost(item.tweet_id_str, item.tweet_url);
+                onClose();
+              }}
+              aria-label={`Search retweeters of this post by @${user.screen_name}`}
+              className="rounded-full border-white/40 bg-transparent text-white hover:bg-white/15 hover:text-white"
+            >
+              <Search aria-hidden />
+              Search retweeters of this post
+            </Button>
+          )}
         </div>
       </div>
     </div>,

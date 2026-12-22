@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, ExternalLink, Heart, Loader2, Repeat2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { RetweeterList } from "@/components/retweeter-list";
 import { parseTweetUrl } from "@/lib/tweet-url";
-import { mediaProxyUrl } from "@/lib/profile-media";
+import { mediaProxyUrl, type RecursiveSearchTarget } from "@/lib/profile-media";
 import { fetchTweetById, TweetLookupError } from "@/lib/tweet-lookup";
 import type { TweetSummary } from "@/lib/tweet-lookup";
 
@@ -16,17 +16,55 @@ import type { TweetSummary } from "@/lib/tweet-lookup";
  * Home-page tweet search (plan steps 2–4): paste an x.com/twitter.com post
  * URL, validate it, confirm the tweet exists via /api/tweets/[id], then load
  * its stored retweeter list via /api/tweets/[id]/retweeters.
+ *
+ * Recursive search (step 9) reuses this exact flow: a retweeter card (or a
+ * media post chosen in the viewer) hands a new target to `startSearch`,
+ * which swaps the submitted tweet ID, puts the target's canonical URL in
+ * the input, bumps `searchEpoch` so the retweeter list / feed remount and
+ * clear, and scrolls back to the top. When the target came from a card's
+ * "latest post" fetch, the full TweetSummary is already in hand and seeds
+ * the ["tweet", id] query cache so the "Tweet found" card renders while
+ * the lookup revalidates in the background.
  */
 export function TweetSearch() {
   const [url, setUrl] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  // Bumped on every search start (form or recursive) so RetweeterList
+  // remounts — clearing the feed — even when the new target is the same
+  // tweet ID as the current one.
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
 
   const tweetQuery = useQuery({
     queryKey: ["tweet", submittedId],
     queryFn: ({ signal }) => fetchTweetById(submittedId as string, signal),
     enabled: submittedId !== null,
   });
+
+  const startSearch = useCallback(
+    (target: RecursiveSearchTarget, options?: { scrollToTop?: boolean }) => {
+      setInputError(null);
+      setSearchEpoch((epoch) => epoch + 1);
+      if (target.tweet) {
+        queryClient.setQueryData<TweetSummary>(["tweet", target.tweet.id_str], target.tweet);
+      }
+      setSubmittedId(target.tweetId);
+      setUrl(target.tweetUrl);
+      if (options?.scrollToTop) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    },
+    [queryClient],
+  );
+
+  // Recursive entry point handed to the feed cards / media viewer.
+  const onRecursiveSearch = useCallback(
+    (target: RecursiveSearchTarget) => startSearch(target, { scrollToTop: true }),
+    [startSearch],
+  );
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,13 +74,13 @@ export function TweetSearch() {
       setSubmittedId(null);
       return;
     }
-    setInputError(null);
-    if (parsed.tweetId === submittedId) {
+    const isSameTweet = parsed.tweetId === submittedId;
+    startSearch({ tweetId: parsed.tweetId, tweetUrl: parsed.canonicalUrl });
+    if (isSameTweet) {
       // Same tweet submitted again (e.g. after a not-found error): the query
-      // is disabled-by-identity, so refetch explicitly.
+      // is disabled-by-identity, so refetch explicitly. The epoch bump above
+      // already remounted (cleared) the feed.
       void tweetQuery.refetch();
-    } else {
-      setSubmittedId(parsed.tweetId);
     }
   }
 
@@ -64,6 +102,7 @@ export function TweetSearch() {
         </label>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <Input
+            ref={inputRef}
             id="tweet-url"
             type="url"
             inputMode="url"
@@ -114,7 +153,11 @@ export function TweetSearch() {
       {!isChecking && tweetQuery.data && submittedId === tweetQuery.data.id_str && (
         <>
           <ConfirmedTweet tweet={tweetQuery.data} />
-          <RetweeterList tweetId={tweetQuery.data.id_str} />
+          <RetweeterList
+            key={`${tweetQuery.data.id_str}:${searchEpoch}`}
+            tweetId={tweetQuery.data.id_str}
+            onRecursiveSearch={onRecursiveSearch}
+          />
         </>
       )}
     </div>

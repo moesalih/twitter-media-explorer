@@ -79,11 +79,11 @@ Data source: SocialData.tools (`SOCIALDATA_API_KEY`). Keep API usage low: cache 
 
 ## 9. Recursive search
 
-- [ ] Clicking a retweeter card starts a new search from that user’s most recent tweet, or from a chosen media post.
-- [ ] Reuse the same backend search flow.
-- [ ] Clear the feed and show the new retweeters and media.
-- [ ] Review: search reset and reused API flow.
-- [ ] Test: start from the original URL, then start a new search from a retweeter card.
+- [x] Clicking a retweeter card starts a new search from that user’s most recent tweet, or from a chosen media post.
+- [x] Reuse the same backend search flow.
+- [x] Clear the feed and show the new retweeters and media.
+- [x] Review: search reset and reused API flow.
+- [x] Test: start from the original URL, then start a new search from a retweeter card.
 
 ## 10. Deduplication
 

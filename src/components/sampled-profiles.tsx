@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, CircleAlert, Images, Loader2 } from "lucide-react";
+import { BadgeCheck, CircleAlert, Images, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MediaThumbnail } from "@/components/media-thumbnail";
 import { MediaViewer } from "@/components/media-viewer";
 import { ProfileTimeline } from "@/components/profile-timeline";
-import type { SampledProfile } from "@/lib/profile-media";
+import {
+  fetchLatestTweetForUser,
+  ProfileSamplingError,
+  type RecursiveSearchHandler,
+  type SampledProfile,
+} from "@/lib/profile-media";
 import { useProfileFeed } from "@/lib/use-profile-feed";
 
 /**
@@ -17,7 +22,9 @@ import { useProfileFeed } from "@/lib/use-profile-feed";
  * grid (up to 9 items; videos autoplay muted, photos static). Clicking a
  * media item opens the full-screen viewer and "View More" opens the
  * profile's full media timeline (step 8; see media-viewer.tsx and
- * profile-timeline.tsx).
+ * profile-timeline.tsx). Recursive search (step 9): each card's "Search
+ * from latest post" (or the viewer's "Search retweeters of this post")
+ * restarts the whole flow from a new tweet via TweetSearch.
  *
  * Infinite scroll (step 7): a sentinel at the bottom of the feed is
  * watched with IntersectionObserver (800px root margin, so the next batch
@@ -32,7 +39,14 @@ import { useProfileFeed } from "@/lib/use-profile-feed";
  * trigger for keyboard/screen-reader users and browsers without
  * IntersectionObserver.
  */
-export function SampledProfiles({ tweetId }: { tweetId: string }) {
+export function SampledProfiles({
+  tweetId,
+  onRecursiveSearch,
+}: {
+  tweetId: string;
+  /** Plan step 9: clicking a card / media post starts a new search there. */
+  onRecursiveSearch?: RecursiveSearchHandler;
+}) {
   const feed = useProfileFeed(tweetId);
   const sentinelRef = useRef<HTMLDivElement>(null);
   // Guards against the observer firing twice before the isLoadingMore
@@ -131,7 +145,11 @@ export function SampledProfiles({ tweetId }: { tweetId: string }) {
       ) : (
         <div className="space-y-4">
           {data.profiles.map((profile) => (
-            <ProfileFeedCard key={profile.user.id_str} profile={profile} />
+            <ProfileFeedCard
+              key={profile.user.id_str}
+              profile={profile}
+              onRecursiveSearch={onRecursiveSearch}
+            />
           ))}
         </div>
       )}
@@ -208,12 +226,48 @@ function formatCount(value: number): string {
   );
 }
 
-function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
+function ProfileFeedCard({
+  profile,
+  onRecursiveSearch,
+}: {
+  profile: SampledProfile;
+  onRecursiveSearch?: RecursiveSearchHandler;
+}) {
   const { user, media } = profile;
   const profileUrl = `https://x.com/${user.screen_name}`;
   const externalProps = { target: "_blank", rel: "noopener noreferrer" } as const;
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(false);
+  // Step 9: per-card "search from latest post" fetch state. A failure
+  // (private, no posts, rate limited) is shown on the card itself and
+  // leaves the current feed untouched.
+  const [recursiveLoading, setRecursiveLoading] = useState(false);
+  const [recursiveError, setRecursiveError] = useState<string | null>(null);
+
+  async function searchFromLatestPost() {
+    if (recursiveLoading || !onRecursiveSearch) return;
+    setRecursiveLoading(true);
+    setRecursiveError(null);
+    try {
+      const tweet = await fetchLatestTweetForUser(user);
+      onRecursiveSearch({ tweetId: tweet.id_str, tweetUrl: tweet.url, tweet });
+    } catch (cause) {
+      setRecursiveError(
+        cause instanceof ProfileSamplingError
+          ? cause.message
+          : `Something went wrong while loading @${user.screen_name}'s latest post. Try again.`,
+      );
+      setRecursiveLoading(false);
+    }
+  }
+
+  // Step 9 from a chosen media post (viewer button): close any overlays,
+  // then restart the search flow from that post's tweet.
+  function searchFromMediaPost(tweetId: string, tweetUrl: string) {
+    setViewerIndex(null);
+    setTimelineOpen(false);
+    onRecursiveSearch?.({ tweetId, tweetUrl });
+  }
 
   return (
     <>
@@ -297,7 +351,26 @@ function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
             ))}
           </div>
 
-          <div className="mt-3 flex justify-end">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            {onRecursiveSearch ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void searchFromLatestPost()}
+                disabled={recursiveLoading}
+                aria-label={`Start a new search from @${user.screen_name}'s latest post`}
+              >
+                {recursiveLoading ? (
+                  <Loader2 className="animate-spin" aria-hidden />
+                ) : (
+                  <Search aria-hidden />
+                )}
+                {recursiveLoading ? "Finding latest post…" : "Search from latest post"}
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button
               type="button"
               variant="outline"
@@ -308,6 +381,12 @@ function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
               View More
             </Button>
           </div>
+          {recursiveError && (
+            <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{recursiveError}</span>
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -318,9 +397,16 @@ function ProfileFeedCard({ profile }: { profile: SampledProfile }) {
           user={user}
           onClose={() => setViewerIndex(null)}
           onIndexChange={setViewerIndex}
+          onSearchFromPost={onRecursiveSearch ? searchFromMediaPost : undefined}
         />
       )}
-      {timelineOpen && <ProfileTimeline user={user} onClose={() => setTimelineOpen(false)} />}
+      {timelineOpen && (
+        <ProfileTimeline
+          user={user}
+          onClose={() => setTimelineOpen(false)}
+          onSearchFromPost={onRecursiveSearch ? searchFromMediaPost : undefined}
+        />
+      )}
     </>
   );
 }

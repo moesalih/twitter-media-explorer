@@ -39,9 +39,12 @@ const MAX_EMPTY_PAGES = 3;
 export function ProfileTimeline({
   user,
   onClose,
+  onSearchFromPost,
 }: {
   user: RetweeterSummary;
   onClose: () => void;
+  /** Plan step 9: forwarded to the media viewer ("retweeters of this post"). */
+  onSearchFromPost?: (tweetId: string, tweetUrl: string) => void;
 }) {
   const [items, setItems] = useState<ProfileMediaItem[]>([]);
   const [hasMore, setHasMore] = useState(true);
@@ -328,6 +331,7 @@ export function ProfileTimeline({
           user={user}
           onClose={() => setViewerIndex(null)}
           onIndexChange={setViewerIndex}
+          onSearchFromPost={onSearchFromPost}
         />
       )}
     </div>,

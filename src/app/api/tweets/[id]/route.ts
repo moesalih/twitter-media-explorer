@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTweetById, SocialDataError } from "@/lib/server/socialdata";
+import { toTweetSummary } from "@/lib/server/tweet-summary";
 import { errorResponse, mapSocialDataError } from "@/lib/server/api-errors";
 
 /**
@@ -30,48 +31,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/tweets/[id]
 
   try {
     const tweet = await getTweetById(id);
-    // Extended entities carry every attached item; entities.media is the fallback.
-    const mediaEntities = tweet.extended_entities?.media?.length
-      ? tweet.extended_entities.media
-      : (tweet.entities?.media ?? []);
-    const media = mediaEntities.map((item) => {
-      // For video/GIF, pick the highest-bitrate MP4 variant as the playable URL.
-      const variants = (item.video_info?.variants ?? []).filter(
-        (variant) => variant.content_type === "video/mp4" && variant.url,
-      );
-      const best = variants.reduce<(typeof variants)[number] | undefined>(
-        (acc, variant) => (!acc || (variant.bitrate ?? 0) > (acc.bitrate ?? 0) ? variant : acc),
-        undefined,
-      );
-      return {
-        id_str: item.id_str,
-        type: item.type,
-        media_url_https: item.media_url_https,
-        url: best?.url ?? item.media_url_https,
-      };
-    });
-    return NextResponse.json({
-      ok: true,
-      tweet: {
-        id_str: tweet.id_str,
-        full_text: tweet.full_text,
-        tweet_created_at: tweet.tweet_created_at,
-        retweet_count: tweet.retweet_count,
-        favorite_count: tweet.favorite_count,
-        reply_count: tweet.reply_count,
-        user: {
-          id_str: tweet.user.id_str,
-          name: tweet.user.name,
-          screen_name: tweet.user.screen_name,
-          profile_image_url_https: tweet.user.profile_image_url_https,
-          followers_count: tweet.user.followers_count,
-          friends_count: tweet.user.friends_count,
-          statuses_count: tweet.user.statuses_count,
-        },
-        media,
-        url: `https://x.com/${tweet.user.screen_name}/status/${tweet.id_str}`,
-      },
-    });
+    return NextResponse.json({ ok: true, tweet: toTweetSummary(tweet) });
   } catch (error) {
     if (error instanceof SocialDataError) {
       return mapTweetLookupError(error);

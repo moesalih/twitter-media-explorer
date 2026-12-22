@@ -6,7 +6,7 @@
  */
 
 import type { RetweeterSummary } from "@/lib/retweeters";
-import type { TweetLookupErrorKind } from "@/lib/tweet-lookup";
+import type { TweetLookupErrorKind, TweetSummary } from "@/lib/tweet-lookup";
 
 export type { RetweeterSummary };
 
@@ -104,6 +104,22 @@ export interface ProfileTimelinePageResult {
   fetchedAt: string;
 }
 
+/**
+ * Where a recursive search (plan step 9) starts: the tweet whose
+ * retweeters should be explored next. `tweet` is set when the card
+ * already fetched the full summary (from the user's latest post), so the
+ * confirmation card can render from cache while the lookup revalidates.
+ */
+export interface RecursiveSearchTarget {
+  tweetId: string;
+  /** Canonical https://x.com/<user>/status/<id> URL shown in the search input. */
+  tweetUrl: string;
+  tweet?: TweetSummary;
+}
+
+/** Starts a new search (step 9) — implemented once in TweetSearch. */
+export type RecursiveSearchHandler = (target: RecursiveSearchTarget) => void;
+
 export type ProfileSamplingErrorKind = TweetLookupErrorKind;
 
 /** A profile-sampling failure carrying the server's user-facing message. */
@@ -128,6 +144,15 @@ const FALLBACK_MESSAGES: Record<ProfileSamplingErrorKind, string> = {
   unavailable:
     "Couldn't load sampled profiles — the service is unavailable. Try again in a moment.",
   unknown: "Something went wrong while sampling profiles. Try again.",
+};
+
+const LATEST_TWEET_FALLBACK_MESSAGES: Record<ProfileSamplingErrorKind, string> = {
+  ...FALLBACK_MESSAGES,
+  not_found: "That profile has no posts to start a search from.",
+  forbidden: "That profile is private, so their latest post can't be loaded.",
+  unavailable:
+    "Couldn't load that profile's latest post — the service is unavailable. Try again in a moment.",
+  unknown: "Something went wrong while loading that profile's latest post. Try again.",
 };
 
 function kindFrom(status: number, kind: unknown): ProfileSamplingErrorKind {
@@ -155,7 +180,11 @@ export interface FetchSampleCandidatesOptions {
   exclude?: string[];
 }
 
-function throwIfErrorResponse(response: Response, body: unknown): void {
+function throwIfErrorResponse(
+  response: Response,
+  body: unknown,
+  fallbacks: Record<ProfileSamplingErrorKind, string> = FALLBACK_MESSAGES,
+): void {
   if (response.ok) return;
   const kindValue =
     body !== null && typeof body === "object" && "kind" in body
@@ -168,11 +197,16 @@ function throwIfErrorResponse(response: Response, body: unknown): void {
     "message" in body &&
     typeof (body as { message: unknown }).message === "string"
       ? (body as { message: string }).message
-      : FALLBACK_MESSAGES[kind];
+      : fallbacks[kind];
   throw new ProfileSamplingError(kind, message, response.status);
 }
 
-async function fetchJson(path: string, init: RequestInit, signal?: AbortSignal): Promise<unknown> {
+async function fetchJson(
+  path: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+  fallbacks?: Record<ProfileSamplingErrorKind, string>,
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -185,10 +219,10 @@ async function fetchJson(path: string, init: RequestInit, signal?: AbortSignal):
     });
   } catch (cause) {
     if (signal?.aborted) throw cause;
-    throw new ProfileSamplingError("unavailable", FALLBACK_MESSAGES.unavailable, 0);
+    throw new ProfileSamplingError("unavailable", (fallbacks ?? FALLBACK_MESSAGES).unavailable, 0);
   }
   const body: unknown = await response.json().catch(() => null);
-  throwIfErrorResponse(response, body);
+  throwIfErrorResponse(response, body, fallbacks);
   return body;
 }
 
@@ -284,4 +318,28 @@ export async function fetchProfileTimelinePageForUser(
   }
   const result = body as unknown as ProfileTimelinePageResult;
   return { ...result, nextCursor: result.nextCursor ?? null };
+}
+
+/**
+ * Fetch a profile's most recent tweet (plan step 9, recursive search):
+ * POST /api/users/[id]/latest-tweet. Returns the same TweetSummary shape
+ * as GET /api/tweets/[id], so the caller can seed the tweet query cache
+ * and restart the existing search flow from `tweet.id_str`. Throws
+ * ProfileSamplingError (with a latest-post-specific fallback message)
+ * when the profile is private/deleted, has no posts, or the request fails.
+ */
+export async function fetchLatestTweetForUser(
+  user: RetweeterSummary,
+  signal?: AbortSignal,
+): Promise<TweetSummary> {
+  const body = await fetchJson(
+    `/api/users/${encodeURIComponent(user.id_str)}/latest-tweet`,
+    { method: "POST", body: JSON.stringify({ user }) },
+    signal,
+    LATEST_TWEET_FALLBACK_MESSAGES,
+  );
+  if (body === null || typeof body !== "object" || !("tweet" in body)) {
+    throw new ProfileSamplingError("unavailable", LATEST_TWEET_FALLBACK_MESSAGES.unavailable, 0);
+  }
+  return (body as { tweet: TweetSummary }).tweet;
 }

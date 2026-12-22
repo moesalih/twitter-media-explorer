@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SampledProfiles } from "@/components/sampled-profiles";
 import { fetchRetweeters, RetweeterDiscoveryError, type RetweeterSummary } from "@/lib/retweeters";
+import type { RecursiveSearchHandler } from "@/lib/profile-media";
 
 /**
  * Retweeters for the confirmed tweet (plan step 4): shows the stored list
@@ -17,7 +18,14 @@ import { fetchRetweeters, RetweeterDiscoveryError, type RetweeterSummary } from 
  */
 const VISIBLE_LIMIT = 50;
 
-export function RetweeterList({ tweetId }: { tweetId: string }) {
+export function RetweeterList({
+  tweetId,
+  onRecursiveSearch,
+}: {
+  tweetId: string;
+  /** Plan step 9: start a new search from a retweeter card / media post. */
+  onRecursiveSearch?: RecursiveSearchHandler;
+}) {
   const retweetersQuery = useQuery({
     queryKey: ["retweeters", tweetId],
     queryFn: ({ signal }) => fetchRetweeters(tweetId, signal),
@@ -131,7 +139,7 @@ export function RetweeterList({ tweetId }: { tweetId: string }) {
 
       {/* Sampling (step 5) renders only after the stored list has loaded,
           so this query and the sample route never race to fetch it. */}
-      <SampledProfiles tweetId={tweetId} />
+      <SampledProfiles tweetId={tweetId} onRecursiveSearch={onRecursiveSearch} />
     </section>
   );
 }

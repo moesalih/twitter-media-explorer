@@ -202,6 +202,39 @@ export async function fetchProfileMedia(
 }
 
 // ---------------------------------------------------------------------------
+// Latest tweet (plan step 9, recursive search)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch a profile's most recent tweet for recursive search (step 9):
+ * clicking a retweeter card starts a new search from that tweet, and the
+ * client then reuses the whole existing flow (tweet lookup → retweeters →
+ * sampling → feed) with the new tweet ID.
+ *
+ * Costs exactly one SocialData page (the ~20 most recent posts, no paging):
+ * the newest post wins, preferring one of the user's own posts over a
+ * retweet of someone else's (a retweet is only used when the whole first
+ * page is retweets). Returns null when the profile has no posts at all.
+ * Protected profiles throw SocialDataError "forbidden" without an API
+ * call; other failures propagate like fetchProfileMedia so the route can
+ * map them (rate limit, unavailable, …).
+ */
+export async function fetchLatestUserTweet(
+  user: RetweeterSummary,
+  fetchTweets: FetchUserTweets = getUserTweets,
+): Promise<SocialDataTweet | null> {
+  if (user.protected) {
+    throw new SocialDataError(
+      "forbidden",
+      `Profile @${user.screen_name} is private, so their latest post can't be loaded.`,
+    );
+  }
+  const result = await fetchTweets(user.id_str, {});
+  if (result.tweets.length === 0) return null;
+  return result.tweets.find((tweet) => !tweet.retweeted_status) ?? result.tweets[0];
+}
+
+// ---------------------------------------------------------------------------
 // Full media timeline (plan step 8, "View More")
 // ---------------------------------------------------------------------------
 
