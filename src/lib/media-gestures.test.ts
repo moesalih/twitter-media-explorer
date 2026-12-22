@@ -30,6 +30,21 @@ describe("classifySwipe", () => {
     assert.equal(classifySwipe(40, 250), "down");
   });
 
+  test("casual short drags do not register (threshold raised against jitter)", () => {
+    // A ~90px drag flipped items under the old 60px threshold; it must
+    // now snap back, horizontally and (at 150px) downward alike. Even a
+    // 150px horizontal drag — past the earlier 120px threshold — is not
+    // enough anymore.
+    assert.equal(classifySwipe(-90, 0), null);
+    assert.equal(classifySwipe(90, 10), null);
+    assert.equal(classifySwipe(-150, 0), null);
+    assert.equal(classifySwipe(0, 150), null);
+    // The arcing-drag intent fallback keeps the same raised bar (half
+    // the full threshold), so releasing at -60px no longer navigates.
+    assert.equal(resolveSwipe(-60, 120, "next"), null);
+    assert.equal(resolveSwipe(-100, 120, "next"), "next");
+  });
+
   test("short drags and upward swipes are not swipes", () => {
     assert.equal(classifySwipe(-(SWIPE_THRESHOLD_PX - 1), 0), null);
     assert.equal(classifySwipe(0, SWIPE_DOWN_THRESHOLD_PX - 1), null);
@@ -41,7 +56,7 @@ describe("classifySwipe", () => {
     // Mostly vertical with slight horizontal drift: must not flip items.
     assert.equal(classifySwipe(-80, 70), null);
     // Mostly horizontal diagonal still counts.
-    assert.equal(classifySwipe(-160, 80), "next");
+    assert.equal(classifySwipe(-220, 80), "next");
   });
 });
 
@@ -56,8 +71,8 @@ describe("resolveSwipe (arcing drags)", () => {
   });
 
   test("a direct classification always wins over intent", () => {
-    assert.equal(resolveSwipe(-200, 10, "prev"), "next");
-    assert.equal(resolveSwipe(0, 200, "next"), "down");
+    assert.equal(resolveSwipe(-220, 10, "prev"), "next");
+    assert.equal(resolveSwipe(0, 250, "next"), "down");
   });
 
   test("dragging back toward origin cancels despite earlier intent", () => {
@@ -72,8 +87,8 @@ describe("resolveSwipe (arcing drags)", () => {
   });
 
   test("moderately diagonal releases classify directly", () => {
-    assert.equal(classifySwipe(-140, 110), "next");
-    assert.equal(classifySwipe(120, -90), "prev");
+    assert.equal(classifySwipe(-200, 110), "next");
+    assert.equal(classifySwipe(190, -90), "prev");
   });
 });
 

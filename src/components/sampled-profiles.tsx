@@ -378,7 +378,6 @@ function ProfileFeedCard({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-10 sm:h-7"
                 onClick={() => void searchFromLatestPost()}
                 disabled={recursiveLoading}
                 aria-label={`Start a new search from @${user.screen_name}'s latest post`}
@@ -397,7 +396,6 @@ function ProfileFeedCard({
               type="button"
               variant="outline"
               size="sm"
-              className="h-10 sm:h-7"
               onClick={() => setTimelineOpen(true)}
               aria-label={`View more media from @${user.screen_name}`}
             >

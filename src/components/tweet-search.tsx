@@ -126,7 +126,7 @@ export function TweetSearch() {
             }}
             aria-invalid={showError !== null}
             aria-describedby={showError ? "tweet-url-error" : "tweet-url-hint"}
-            className="h-11 flex-1 text-base"
+            className="h-11 text-base sm:flex-1"
           />
           <Button type="submit" size="lg" className="h-11 shrink-0 px-5" disabled={isChecking}>
             {isChecking ? <Loader2 className="animate-spin" aria-hidden /> : <Search aria-hidden />}
@@ -264,11 +264,13 @@ function ConfirmedTweet({ tweet }: { tweet: TweetSummary }) {
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <Repeat2 className="size-4" aria-hidden />
-                {formatCount(tweet.retweet_count)} retweets
+                {formatCount(tweet.retweet_count)}
+                <span className="sr-only">retweets</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <Heart className="size-4" aria-hidden />
-                {formatCount(tweet.favorite_count)} likes
+                {formatCount(tweet.favorite_count)}
+                <span className="sr-only">likes</span>
               </span>
               <a
                 href={tweet.url}

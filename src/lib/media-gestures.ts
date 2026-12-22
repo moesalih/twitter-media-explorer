@@ -14,10 +14,17 @@ export function clampScale(value: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value));
 }
 
-/** Horizontal travel (px) before a drag counts as a swipe to prev/next. */
-export const SWIPE_THRESHOLD_PX = 60;
+/**
+ * Horizontal travel (px) before a drag counts as a swipe to prev/next.
+ * Deliberately large (raised from 60 after mobile testing, then again
+ * at user's request): navigation fires the moment the threshold is
+ * crossed mid-drag, so a small value made casual drags flip items
+ * unexpectedly and felt jittery. ~180px is close to half a phone-width
+ * drag — only a committed swipe registers.
+ */
+export const SWIPE_THRESHOLD_PX = 180;
 /** Downward travel (px) before a drag counts as swipe-down-to-close. */
-export const SWIPE_DOWN_THRESHOLD_PX = 100;
+export const SWIPE_DOWN_THRESHOLD_PX = 200;
 /**
  * A horizontal swipe must be at least this many times longer than its
  * vertical travel. Kept low (1.15): real drags arc — a mouse drag in
@@ -34,7 +41,7 @@ export const SWIPE_DOWN_DOMINANCE = 1.5;
  * `resolveSwipe` (half the full swipe threshold): far enough that
  * dragging out and clearly back toward origin still cancels.
  */
-export const SWIPE_INTENT_MIN_PX = 30;
+export const SWIPE_INTENT_MIN_PX = 90;
 
 export type SwipeDirection = "prev" | "next" | "down";
 
