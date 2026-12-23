@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, Loader2, Repeat2 } from "lucide-react";
+import { ChevronDown, CircleAlert, Loader2, Repeat2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,8 +14,10 @@ import type { RecursiveSearchHandler } from "@/lib/profile-media";
  * Retweeters for the confirmed tweet (plan step 4): shows the stored list
  * returned by GET /api/tweets/[id]/retweeters, an empty state when nobody
  * retweeted the tweet, and a retryable error state. Sampling profiles from
- * this list is step 5; feed cards are step 6 — here we only render a compact
- * preview of the stored list (first 50 rows).
+ * this list is step 5; feed cards are step 6. The brief only requires
+ * fetching and storing this list for sampling, not displaying it, so the
+ * preview (first 50 rows) stays collapsed by default — the media feed below
+ * is the page's content and shouldn't sit under a nested scroll box.
  */
 const VISIBLE_LIMIT = 50;
 
@@ -30,6 +33,7 @@ export function RetweeterList({
     queryKey: ["retweeters", tweetId],
     queryFn: ({ signal }) => fetchRetweeters(tweetId, signal),
   });
+  const [isListOpen, setIsListOpen] = useState(false);
 
   if (retweetersQuery.isPending) {
     return (
@@ -108,37 +112,56 @@ export function RetweeterList({
 
   return (
     <section aria-live="polite" className="mt-6">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <p className="text-sm font-medium text-muted-foreground">Retweeters</p>
-        <p className="text-sm text-muted-foreground">
-          {data.total.toLocaleString()} {data.total === 1 ? "person" : "people"} retweeted this
-          tweet
-          {data.source === "cache" ? " · saved list" : ""}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium text-muted-foreground">Retweeters</span>
+          <span className="text-muted-foreground">
+            {data.total.toLocaleString()} {data.total === 1 ? "person" : "people"} retweeted this
+            tweet
+            {data.source === "cache" ? " · saved list" : ""}
+          </span>
         </p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={isListOpen}
+          onClick={() => setIsListOpen((open) => !open)}
+        >
+          {isListOpen ? "Hide list" : "Show list"}
+          <ChevronDown
+            aria-hidden
+            className={`transition-transform ${isListOpen ? "rotate-180" : ""}`}
+          />
+        </Button>
       </div>
-      {/* py-0: Card pads itself vertically by --card-spacing, which
-          would leave empty bands above the first row and below the last;
-          the rows carry their own py-3. */}
-      <Card className="py-0">
-        <CardContent className="divide-y divide-border px-0 py-0">
-          <ul className="max-h-96 divide-y divide-border overflow-y-auto">
-            {visible.map((user) => (
-              <RetweeterRow key={user.id_str} user={user} />
-            ))}
-          </ul>
-          {hiddenCount > 0 && (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              …and {hiddenCount.toLocaleString()} more stored
-              {!data.complete ? " (list capped — showing the first pages fetched)" : ""}.
-            </p>
-          )}
-          {hiddenCount === 0 && !data.complete && (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              Showing the first {data.total.toLocaleString()} retweeters (list capped).
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {isListOpen && (
+        <>
+          {/* py-0: Card pads itself vertically by --card-spacing, which
+              would leave empty bands above the first row and below the last;
+              the rows carry their own py-3. */}
+          <Card className="py-0">
+            <CardContent className="divide-y divide-border px-0 py-0">
+              <ul className="max-h-96 divide-y divide-border overflow-y-auto">
+                {visible.map((user) => (
+                  <RetweeterRow key={user.id_str} user={user} />
+                ))}
+              </ul>
+              {hiddenCount > 0 && (
+                <p className="px-4 py-3 text-sm text-muted-foreground">
+                  …and {hiddenCount.toLocaleString()} more stored
+                  {!data.complete ? " (list capped — showing the first pages fetched)" : ""}.
+                </p>
+              )}
+              {hiddenCount === 0 && !data.complete && (
+                <p className="px-4 py-3 text-sm text-muted-foreground">
+                  Showing the first {data.total.toLocaleString()} retweeters (list capped).
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       {/* Sampling (step 5) renders only after the stored list has loaded,
           so this query and the sample route never race to fetch it. */}

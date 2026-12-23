@@ -144,7 +144,7 @@ export function TweetSearch() {
           </p>
         ) : (
           <p id="tweet-url-hint" className="mt-2 text-sm text-muted-foreground">
-            Paste a post link from x.com or twitter.com — we&apos;ll check it exists first.
+            Paste a post link from x.com or twitter.com.
           </p>
         )}
       </form>
