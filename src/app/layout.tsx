@@ -16,6 +16,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Twitter Media Explorer",
   description: "Paste a tweet link to explore media from the people who retweeted it.",
+  icons: {
+    icon: "/grid3x3-icon.png",
+    apple: "/grid3x3-icon.png",
+  },
 };
 
 // Mobile pass (plan step 11): device-width viewport — deliberately
