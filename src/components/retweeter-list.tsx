@@ -36,23 +36,15 @@ export function RetweeterList({
   const [isListOpen, setIsListOpen] = useState(false);
 
   if (retweetersQuery.isPending) {
+    // No skeleton rows: the list itself is collapsed by default, so a
+    // one-line loading state is enough until the count (and the media
+    // feed below it) arrives.
     return (
       <section aria-live="polite" className="mt-6">
-        <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
           Finding retweeters…
         </p>
-        <div className="space-y-2" aria-hidden>
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex items-center gap-3 rounded-xl border border-border p-3">
-              <div className="size-10 shrink-0 animate-pulse rounded-full bg-muted" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3.5 w-32 animate-pulse rounded bg-muted" />
-                <div className="h-3 w-20 animate-pulse rounded bg-muted" />
-              </div>
-            </div>
-          ))}
-        </div>
       </section>
     );
   }

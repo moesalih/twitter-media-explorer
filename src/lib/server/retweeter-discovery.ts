@@ -1,7 +1,8 @@
 import "server-only";
 
 import type { RetweeterSummary } from "@/lib/retweeters";
-import { getTweetRetweeters, type SocialDataUser } from "@/lib/server/socialdata";
+import { originalTweetOf } from "@/lib/server/media-extraction";
+import { getTweetById, getTweetRetweeters, type SocialDataUser } from "@/lib/server/socialdata";
 import {
   getStoredRetweeters,
   storeRetweeters,
@@ -103,12 +104,54 @@ export interface RetweeterDiscoveryResult {
 }
 
 /**
+ * Resolve a tweet ID to the original post's ID when it is a retweet.
+ * A retweet ID has no retweeters of its own (querying it returns an empty
+ * list even though the original shows a retweet count), so discovery must
+ * run against the original. On any lookup failure, fall back to the ID as
+ * given and let the retweeter fetch surface the real error.
+ */
+async function resolveOriginalTweetId(tweetId: string): Promise<string> {
+  try {
+    const tweet = await getTweetById(tweetId);
+    const originalId = originalTweetOf(tweet).id_str;
+    return /^\d+$/.test(originalId) ? originalId : tweetId;
+  } catch (error) {
+    console.error(
+      `retweeter discovery for ${tweetId}: could not resolve original post, using ID as given:`,
+      error,
+    );
+    return tweetId;
+  }
+}
+
+/**
  * The retweeter list for a tweet: from the store when available, freshly
  * fetched (and stored) otherwise. Throws SocialDataError when a first-page
  * fetch fails and nothing is stored.
+ *
+ * Retweet IDs are resolved to the original post (see above) — this covers
+ * media items cached before extraction learned to carry the original ID,
+ * and direct API callers. Resolution only runs on a cache miss or an empty
+ * cached list (the symptom of the old retweet bug), so repeat sampling
+ * against a stored list stays free of extra API calls.
  */
 export async function getOrFetchRetweeters(tweetId: string): Promise<RetweeterDiscoveryResult> {
   const stored = await getStoredRetweeters(tweetId);
+  if (stored && stored.retweeters.length > 0) {
+    return { list: stored, source: "cache" };
+  }
+
+  const originalId = await resolveOriginalTweetId(tweetId);
+  if (originalId !== tweetId) {
+    const originalStored = await getStoredRetweeters(originalId);
+    if (originalStored) {
+      return { list: originalStored, source: "cache" };
+    }
+    const list = await fetchAllRetweeters(originalId);
+    await storeRetweeters(list);
+    return { list, source: "api" };
+  }
+
   if (stored) {
     return { list: stored, source: "cache" };
   }

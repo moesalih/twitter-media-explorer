@@ -1,6 +1,6 @@
 import "server-only";
 
-import { findLatestOriginalTweet } from "@/lib/latest-original-tweet";
+import { findLatestTweet } from "@/lib/latest-tweet";
 import type { ProfileMediaItem, SkippedProfileReason } from "@/lib/profile-media";
 import type { RetweeterSummary } from "@/lib/retweeters";
 import type { StoredProfileMedia } from "@/lib/server/profile-media-store";
@@ -122,13 +122,15 @@ export async function fetchProfileMedia(
  * client then reuses the whole existing flow (tweet lookup → retweeters →
  * sampling → feed) with the new tweet ID.
  *
- * Retweets are ignored: recursive search needs a post this user wrote, and
- * a retweet ID has no retweeter list of its own. Pages until an original
- * post is found, capped at MAX_TWEET_PAGES so a retweet-only timeline
- * cannot burn unbounded API calls. Returns null when those pages contain
- * no original post. Protected profiles throw SocialDataError "forbidden"
- * without an API call; other failures propagate like fetchProfileMedia so
- * the route can map them (rate limit, unavailable, …).
+ * Retweets are included (no hunting through pages for an original post):
+ * `toTweetSummary` unwraps a retweet to its original, and retweeter
+ * discovery does the same, so the search still starts from the post whose
+ * retweeters are being explored. The first page normally answers in one
+ * call; paging continues only past empty pages, capped at MAX_TWEET_PAGES.
+ * Returns null when those pages contain no post at all. Protected profiles
+ * throw SocialDataError "forbidden" without an API call; other failures
+ * propagate like fetchProfileMedia so the route can map them (rate limit,
+ * unavailable, …).
  */
 export async function fetchLatestUserTweet(
   user: RetweeterSummary,
@@ -146,8 +148,8 @@ export async function fetchLatestUserTweet(
 
   for (let page = 1; page <= MAX_TWEET_PAGES; page++) {
     const result = await fetchTweets(user.id_str, { cursor });
-    const original = findLatestOriginalTweet(result.tweets);
-    if (original) return original;
+    const latest = findLatestTweet(result.tweets);
+    if (latest) return latest;
     if (!result.nextCursor) break;
     if (seenCursors.has(result.nextCursor)) {
       console.error(`latest tweet for ${user.id_str}: cursor loop detected, stopping`);

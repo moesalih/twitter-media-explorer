@@ -81,7 +81,9 @@ async function sampleCandidates(
 
     return NextResponse.json({
       ok: true,
-      tweetId: id,
+      // The canonical (original) post the list actually came from: a
+      // retweet ID resolves to its original in getOrFetchRetweeters.
+      tweetId: list.tweetId,
       requested,
       poolTotal: list.retweeters.length,
       eligibleTotal,

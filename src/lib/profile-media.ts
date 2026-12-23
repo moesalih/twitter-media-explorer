@@ -148,7 +148,7 @@ const FALLBACK_MESSAGES: Record<ProfileSamplingErrorKind, string> = {
 
 const LATEST_TWEET_FALLBACK_MESSAGES: Record<ProfileSamplingErrorKind, string> = {
   ...FALLBACK_MESSAGES,
-  not_found: "That profile has no original posts to start a search from.",
+  not_found: "That profile has no posts to start a search from.",
   forbidden: "That profile is private, so their latest post can't be loaded.",
   unavailable:
     "Couldn't load that profile's latest post — the service is unavailable. Try again in a moment.",
@@ -326,7 +326,7 @@ export async function fetchProfileTimelinePageForUser(
  * as GET /api/tweets/[id], so the caller can seed the tweet query cache
  * and restart the existing search flow from `tweet.id_str`. Throws
  * ProfileSamplingError (with a latest-post-specific fallback message)
- * when the profile is private/deleted, has no original posts, or the request fails.
+ * when the profile is private/deleted, has no posts, or the request fails.
  */
 export async function fetchLatestTweetForUser(
   user: RetweeterSummary,

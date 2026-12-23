@@ -159,7 +159,10 @@ export function TweetSearch() {
         </p>
       )}
 
-      {!isChecking && tweetQuery.data && submittedId === tweetQuery.data.id_str && (
+      {/* No submittedId === data.id_str guard: the lookup canonicalizes a
+          retweet URL to the original post, so data.id_str may differ from
+          the submitted ID — the list below must run against that original. */}
+      {!isChecking && tweetQuery.data && (
         <>
           <ConfirmedTweet tweet={tweetQuery.data} />
           <RetweeterList

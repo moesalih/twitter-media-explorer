@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { TweetSummary } from "@/lib/tweet-lookup";
+import { originalTweetOf } from "@/lib/server/media-extraction";
 import type { SocialDataTweet } from "@/lib/server/socialdata";
 
 /**
@@ -10,7 +11,12 @@ import type { SocialDataTweet } from "@/lib/server/socialdata";
  * user's latest tweet renders through the exact same confirmation flow
  * as a pasted URL.
  */
-export function toTweetSummary(tweet: SocialDataTweet): TweetSummary {
+export function toTweetSummary(input: SocialDataTweet): TweetSummary {
+  // A retweet ID has no retweeters of its own, so a lookup of a retweet
+  // canonicalizes to the original post: the preview (author, counts,
+  // media, URL) and the retweeter search that follows it then all refer
+  // to the original, whose retweet_count the preview displays.
+  const tweet = originalTweetOf(input);
   // Extended entities carry every attached item; entities.media is the fallback.
   const mediaEntities = tweet.extended_entities?.media?.length
     ? tweet.extended_entities.media

@@ -83,8 +83,8 @@ are skipped without an API call.
 | `pnpm deploy`  | Build and deploy to Cloudflare Workers                   |
 
 Tests use Node's built-in test runner — no extra framework. They cover
-tweet URL parsing (`src/lib/tweet-url.test.ts`), latest original-post
-selection (`src/lib/latest-original-tweet.test.ts`), media extraction and
+tweet URL parsing (`src/lib/tweet-url.test.ts`), latest-post
+selection (`src/lib/latest-tweet.test.ts`), media extraction and
 sampling helpers (`src/lib/server/media-extraction.test.ts`),
 `localStorage` deduplication (`src/lib/seen-media.test.ts`), and the
 media-viewer gesture math (`src/lib/media-gestures.test.ts`).

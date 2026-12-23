@@ -22,6 +22,23 @@ export const DEFAULT_CANDIDATES = 24;
 // Media extraction (pure)
 // ---------------------------------------------------------------------------
 
+/**
+ * The original post behind a tweet: a retweet ID has no retweeter list of
+ * its own, so anything that needs "the post this media belongs to" (search
+ * target, counts, canonical URL) must unwrap `retweeted_status` first.
+ * Descends nested retweets defensively (guarding against a self-referencing
+ * payload) and returns the tweet unchanged when it is not a retweet.
+ */
+export function originalTweetOf(tweet: SocialDataTweet): SocialDataTweet {
+  let current = tweet;
+  const seen = new Set<string>([current.id_str]);
+  while (current.retweeted_status && !seen.has(current.retweeted_status.id_str)) {
+    current = current.retweeted_status;
+    seen.add(current.id_str);
+  }
+  return current;
+}
+
 function isVideoLike(type: string): boolean {
   return type === "video" || type === "animated_gif";
 }
@@ -51,10 +68,22 @@ export function extractMediaItems(
   const seenMediaIds = new Set<string>();
 
   for (const tweet of tweets) {
-    // Extended entities carry every attached item; entities.media is the fallback.
-    const mediaEntities = tweet.extended_entities?.media?.length
-      ? tweet.extended_entities.media
-      : (tweet.entities?.media ?? []);
+    // A retweet's media, text, and counts are the original post's, and the
+    // item must carry the ORIGINAL tweet's ID/URL: a retweet ID has no
+    // retweeter list, so "search retweeters of this post" from the viewer
+    // would otherwise search the retweet and come back empty even though
+    // the preview shows the original's retweet count.
+    const original = originalTweetOf(tweet);
+    // Extended entities carry every attached item; entities.media is the
+    // fallback. Media normally lives on the original post; if a payload
+    // flattens it onto the outer retweet instead, fall back to that.
+    const mediaEntities = original.extended_entities?.media?.length
+      ? original.extended_entities.media
+      : original.entities?.media?.length
+        ? original.entities.media
+        : tweet.extended_entities?.media?.length
+          ? tweet.extended_entities.media
+          : (tweet.entities?.media ?? []);
 
     for (const item of mediaEntities) {
       if (item.type !== "photo" && !isVideoLike(item.type)) continue;
@@ -73,16 +102,16 @@ export function extractMediaItems(
 
       items.push({
         id_str: item.id_str,
-        tweet_id_str: tweet.id_str,
+        tweet_id_str: original.id_str,
         type: item.type,
         media_url_https: item.media_url_https,
         url: best?.url ?? item.media_url_https,
-        full_text: tweet.full_text,
-        tweet_created_at: tweet.tweet_created_at,
-        favorite_count: tweet.favorite_count,
-        retweet_count: tweet.retweet_count,
-        reply_count: tweet.reply_count,
-        tweet_url: `https://x.com/${tweet.user.screen_name}/status/${tweet.id_str}`,
+        full_text: original.full_text,
+        tweet_created_at: original.tweet_created_at,
+        favorite_count: original.favorite_count,
+        retweet_count: original.retweet_count,
+        reply_count: original.reply_count,
+        tweet_url: `https://x.com/${original.user.screen_name}/status/${original.id_str}`,
       });
     }
   }

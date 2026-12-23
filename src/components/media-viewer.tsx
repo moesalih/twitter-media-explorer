@@ -685,7 +685,7 @@ export function MediaViewer({
                 onSearchFromPost(item.tweet_id_str, item.tweet_url);
                 onClose();
               }}
-              aria-label={`Search retweeters of this post by @${user.screen_name}`}
+              aria-label="Search retweeters of this post"
               className="rounded-full border-white/40 bg-transparent text-white hover:bg-white/15 hover:text-white"
             >
               <Search aria-hidden />

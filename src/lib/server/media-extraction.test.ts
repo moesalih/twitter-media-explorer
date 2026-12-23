@@ -13,6 +13,7 @@ import {
   MAX_CANDIDATES,
   extractMediaItems,
   MAX_MEDIA_PER_PROFILE,
+  originalTweetOf,
   shuffleProfiles,
 } from "./media-extraction.ts";
 
@@ -122,6 +123,52 @@ describe("extractMediaItems", () => {
     assert.equal(noVariants[0].url, "https://pbs.twimg.com/media/1.jpg");
   });
 
+  test("a retweet's media carries the ORIGINAL post's ID, URL, and metadata", () => {
+    // Regression: searching retweeters from a media item that came from a
+    // retweet used the retweet's ID, which has no retweeter list — the
+    // search came back empty even though the preview showed the
+    // original's retweet count. The item must point at the original.
+    const original = tweetWith([mediaEntity({ id_str: "p1" })], {
+      id_str: "100",
+      full_text: "the original post",
+      retweet_count: 42,
+      favorite_count: 7,
+      user: { screen_name: "author" },
+    } as Partial<SocialDataTweet>);
+    const retweet = tweetWith([], {
+      id_str: "200",
+      full_text: "RT @author: the original post",
+      retweet_count: 0,
+      user: { screen_name: "retweeter" },
+      retweeted_status: original,
+    } as Partial<SocialDataTweet>);
+
+    const [item] = extractMediaItems([retweet]);
+    assert.equal(item.tweet_id_str, "100");
+    assert.equal(item.tweet_url, "https://x.com/author/status/100");
+    assert.equal(item.full_text, "the original post");
+    assert.equal(item.retweet_count, 42);
+    assert.equal(item.favorite_count, 7);
+  });
+
+  test("media flattened onto the outer retweet still maps to the original post", () => {
+    const original = tweetWith([], {
+      id_str: "100",
+      retweet_count: 42,
+      user: { screen_name: "author" },
+    } as Partial<SocialDataTweet>);
+    const retweet = tweetWith([mediaEntity({ id_str: "flat" })], {
+      id_str: "200",
+      user: { screen_name: "retweeter" },
+      retweeted_status: original,
+    } as Partial<SocialDataTweet>);
+
+    const [item] = extractMediaItems([retweet]);
+    assert.equal(item.id_str, "flat");
+    assert.equal(item.tweet_id_str, "100");
+    assert.equal(item.retweet_count, 42);
+  });
+
   test("carries tweet metadata and the canonical x.com URL onto each item", () => {
     const [item] = extractMediaItems([tweetWith([mediaEntity({ id_str: "p1" })])]);
     assert.equal(item.tweet_id_str, "100");
@@ -141,6 +188,20 @@ describe("extractMediaItems", () => {
     assert.equal(extractMediaItems(tweets).length, MAX_MEDIA_PER_PROFILE);
     assert.deepEqual(ids(extractMediaItems(tweets, { limit: 3 })), ["m0", "m1", "m2"]);
     assert.equal(extractMediaItems(tweets, { limit: Number.POSITIVE_INFINITY }).length, 12);
+  });
+
+  test("originalTweetOf unwraps nested retweets and stops at itself", () => {
+    const original = tweetWith([], { id_str: "100" });
+    const inner = tweetWith([], {
+      id_str: "200",
+      retweeted_status: original,
+    } as Partial<SocialDataTweet>);
+    const outer = tweetWith([], {
+      id_str: "300",
+      retweeted_status: inner,
+    } as Partial<SocialDataTweet>);
+    assert.equal(originalTweetOf(outer).id_str, "100");
+    assert.equal(originalTweetOf(original).id_str, "100");
   });
 
   test("tweets without media yield no items", () => {
