@@ -13,7 +13,7 @@
     "lint": "next lint",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "start": "next start",
-    "test": "node --test src/lib/tweet-url.test.ts src/lib/seen-media.test.ts src/lib/media-gestures.test.ts src/lib/server/media-extraction.test.ts src/lib/server/media-proxy.test.ts"
+    "test": "node --test src/lib/tweet-url.test.ts src/lib/latest-original-tweet.test.ts src/lib/seen-media.test.ts src/lib/media-gestures.test.ts src/lib/server/media-extraction.test.ts src/lib/server/media-proxy.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

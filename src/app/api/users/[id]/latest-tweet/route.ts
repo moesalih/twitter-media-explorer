@@ -12,9 +12,9 @@ import { fetchLatestUserTweet } from "@/lib/server/profile-sampling";
  *   -> { ok: true, tweet: TweetSummary }
  * Failures: { ok: false, kind, message }.
  *
- * Clicking a retweeter card's "Search from latest post" calls this (one
- * SocialData page, see fetchLatestUserTweet) and the client reuses the
- * unchanged search flow from the returned tweet ID: confirm the tweet,
+ * Clicking a retweeter card's "Search from latest post" calls this
+ * (see fetchLatestUserTweet, which skips retweets) and the client reuses
+ * the unchanged search flow from the returned tweet ID: confirm the tweet,
  * load its retweeters, sample profiles, and render a fresh feed. Choosing
  * a specific media post in the viewer skips this endpoint entirely — the
  * media item already carries its tweet ID.
@@ -62,7 +62,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/users/[id]/
     if (!tweet) {
       return errorResponse(
         "not_found",
-        `@${user.screen_name} has no posts to start a search from.`,
+        `@${user.screen_name} has no original posts to start a search from.`,
         404,
       );
     }
