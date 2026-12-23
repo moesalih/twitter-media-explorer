@@ -425,11 +425,19 @@ export function MediaViewer({
 
       {/* Stage. touch-none hands every touch on the media to the pointer
           handlers above (swipe / pinch / pan) instead of the browser
-          scrolling or page-zooming the gesture away. */}
+          scrolling or page-zooming the gesture away. For photos the
+          stage and its transformed wrapper fill the whole stage area
+          (the <img> letterboxes inside via object-contain, so at scale 1
+          it renders at exactly the fitted size it did when shrink-wrapped),
+          which means zooming scales past the fitted image rect and is
+          clipped only at the stage edges — the zoomed photo takes the
+          full viewport instead of staying boxed at its fitted size.
+          Videos keep the shrink-wrapped stage so the native controls
+          sit at the video's own bottom edge, not the stage's. */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 sm:px-14">
         <div
           ref={stageRef}
-          className={`flex max-h-full touch-none items-center justify-center overflow-hidden ${isPhoto ? (zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in") : ""}`}
+          className={`flex touch-none items-center justify-center overflow-hidden ${isPhoto ? `h-full w-full ${zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"}` : "max-h-full"}`}
           onPointerDown={onStagePointerDown}
           onPointerMove={onStagePointerMove}
           onPointerUp={endPointer}
@@ -466,7 +474,7 @@ export function MediaViewer({
             </div>
           ) : (
             <div
-              className="flex max-h-full touch-none items-center justify-center will-change-transform"
+              className={`flex touch-none items-center justify-center will-change-transform ${isPhoto ? "h-full w-full" : "max-h-full"}`}
               style={{
                 transform: `translate(${offset.x + swipeOffset.x}px, ${offset.y + swipeOffset.y}px)${isPhoto ? ` scale(${scale})` : ""}`,
               }}
@@ -484,7 +492,7 @@ export function MediaViewer({
                   draggable={false}
                   referrerPolicy="no-referrer"
                   onError={() => setMediaError(true)}
-                  className="max-h-full max-w-full touch-none object-contain select-none"
+                  className="h-full w-full touch-none object-contain select-none"
                 />
               ) : (
                 <video
