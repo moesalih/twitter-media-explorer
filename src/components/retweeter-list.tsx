@@ -105,14 +105,7 @@ export function RetweeterList({
   return (
     <section aria-live="polite" className="mt-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium text-muted-foreground">Retweeters</span>
-          <span className="text-muted-foreground">
-            {data.total.toLocaleString()} {data.total === 1 ? "person" : "people"} retweeted this
-            tweet
-            {data.source === "cache" ? " · saved list" : ""}
-          </span>
-        </p>
+        <p className="text-sm font-medium text-muted-foreground">Retweeters</p>
         <Button
           type="button"
           variant="ghost"

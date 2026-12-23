@@ -125,19 +125,12 @@ export function SampledProfiles({
   const data = {
     profiles: feed.profiles,
     skipped: feed.skipped,
-    poolTotal: feed.poolTotal,
-    truncated: feed.truncated,
   };
 
   return (
     <section aria-live="polite" className="mt-6">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <h2 className="text-sm font-medium text-muted-foreground">Media from retweeters</h2>
-        <p className="text-sm text-muted-foreground">
-          {data.profiles.length} {data.profiles.length === 1 ? "profile" : "profiles"} sampled from{" "}
-          {data.poolTotal.toLocaleString()} retweeters
-          {data.truncated ? " · stopped early (attempt cap or API limit)" : ""}
-        </p>
       </div>
 
       {data.profiles.length === 0 ? (
